@@ -74,3 +74,19 @@ api() {
 is_free_private() {
   printf '%s' "$1" | jq -e '.private == true' >/dev/null 2>&1
 }
+
+# git_url <owner/name[.wiki]>: remote URL for clone/fetch/push. SSH by default;
+# DEFAULTS_GIT_BASE (tests) points at local remotes instead.
+git_url() {
+  if [ -n "${DEFAULTS_GIT_BASE:-}" ]; then
+    printf '%s/%s.git\n' "$DEFAULTS_GIT_BASE" "$1"
+  else
+    printf 'git@github.com:%s.git\n' "$1"
+  fi
+}
+
+# git_noninteractive: make git and ssh fail instead of prompting (exports; keeps a preset ssh command).
+git_noninteractive() {
+  export GIT_TERMINAL_PROMPT=0
+  export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes}"
+}

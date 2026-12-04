@@ -120,3 +120,21 @@ setup() {
   api repos/o/missing >/dev/null
   [ "$API_STATUS" = "404" ]
 }
+
+@test "git_url: ssh by default, DEFAULTS_GIT_BASE overrides" {
+  unset DEFAULTS_GIT_BASE
+  [ "$(git_url rokde/foo)" = "git@github.com:rokde/foo.git" ]
+  [ "$(git_url rokde/foo.wiki)" = "git@github.com:rokde/foo.wiki.git" ]
+  DEFAULTS_GIT_BASE=/tmp/base
+  [ "$(git_url rokde/foo)" = "/tmp/base/rokde/foo.git" ]
+}
+
+@test "git_noninteractive: non-interactive git and ssh unless already set" {
+  unset GIT_SSH_COMMAND
+  git_noninteractive
+  [ "$GIT_TERMINAL_PROMPT" = 0 ]
+  [ "$GIT_SSH_COMMAND" = "ssh -o BatchMode=yes" ]
+  GIT_SSH_COMMAND="ssh -i k"
+  git_noninteractive
+  [ "$GIT_SSH_COMMAND" = "ssh -i k" ]
+}

@@ -8,7 +8,7 @@ _HAS_PROJECTS_QUERY='query($owner:String!,$name:String!){repository(owner:$owner
 # has_wiki_content <owner/repo>: true when the wiki git repo has a ref. Stubbed in tests.
 has_wiki_content() {
   local out
-  out="$(GIT_TERMINAL_PROMPT=0 git ls-remote "https://github.com/$1.wiki.git" 2>/dev/null)" || return 1
+  out="$(git_noninteractive; git ls-remote "$(git_url "$1.wiki")" 2>/dev/null)" || return 1
   [ -n "$out" ]
 }
 

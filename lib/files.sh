@@ -25,7 +25,8 @@ _files_clone() {
   local repo="$1" dir="$2" branch url heads
   branch="$(repo_json "$repo" | jq -r '.default_branch // empty')"
   [ -n "$branch" ] || return 1
-  url="${DEFAULTS_GIT_BASE:-https://github.com}/$repo.git"
+  url="$(git_url "$repo")"
+  git_noninteractive
   # a repo without commits still reports a default_branch: ask the remote first
   heads="$(git ls-remote --heads "$url" 2>/dev/null)" || return 2
   [ -n "$heads" ] || return 1
