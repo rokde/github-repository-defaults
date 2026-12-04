@@ -38,7 +38,7 @@ _in_config_list() {
 # repos_in_scope: sorted owner/repo lines, skipping excluded, archived, forks,
 # templates and mirrors. Archived is re-checked on repos/<r> (never trust the list).
 repos_in_scope() {
-  local owner me path repo json
+  local owner me path repo json listing
   me="$(auth_login)"
   config '.owners[]' | while IFS= read -r owner; do
     if [ "$owner" = "$me" ]; then
@@ -46,9 +46,15 @@ repos_in_scope() {
     else
       path="orgs/$owner/repos?per_page=100&type=all"
     fi
-    gh api --paginate "$path" 2>/dev/null | jq -r --arg o "$owner" '
+    listing="$DEFAULTS_CACHE/list_${owner}.json"
+    if ! gh api --paginate "$path" >"$listing" 2>"$listing.err"; then
+      # stdout carries the repo list, so the deviation line goes to stderr
+      report "$owner" repos "listing failed: $(tr '\n' ' ' <"$listing.err")" >&2
+      continue
+    fi
+    jq -r --arg o "$owner" '
       .[] | select((.fork | not) and (.is_template | not) and (.archived | not)
-                   and (.mirror_url == null)) | select((.owner.login | ascii_downcase) == ($o | ascii_downcase)) | .full_name'
+                   and (.mirror_url == null)) | select((.owner.login | ascii_downcase) == ($o | ascii_downcase)) | .full_name' "$listing"
   done | sort -u | while IFS= read -r repo; do
     _in_config_list exclude "$repo" && continue
     json="$(repo_json "$repo")"

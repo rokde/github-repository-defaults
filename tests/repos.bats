@@ -1,5 +1,6 @@
 #!/usr/bin/env bats
 load test_helper
+bats_require_minimum_version 1.5.0
 
 setup() {
   setup_env
@@ -96,4 +97,15 @@ O='api_--paginate_orgs_acme_repos_per_page_100_type_all'
   jq '.settings_only = ["rokde/beacon-core"]' "$DEFAULTS_CONFIG" >"$DEFAULTS_CONFIG.n" && mv "$DEFAULTS_CONFIG.n" "$DEFAULTS_CONFIG"
   is_settings_only rokde/beacon-core
   ! is_settings_only rokde/other
+}
+
+@test "failed owner listing is reported as deviation and other owners continue" {
+  fixture "$O" '{"message":"Forbidden"}' 403
+  set_repos "$U" "$(entry rokde/a)"
+  mkrepo rokde/a
+  run --separate-stderr repos_in_scope
+  [ "$status" -eq 0 ]
+  [ "$output" = "rokde/a" ]
+  echo "$stderr" | grep -q $'^acme\trepos\tlisting failed'
+  [ "$(deviation_count)" -eq 1 ]
 }
