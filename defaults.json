@@ -95,5 +95,10 @@
   "app": {
     "id": null,
     "slug": null
-  }
+  },
+  "workflow_release": [
+    "donePM/donepm",
+    "donePM/nudged",
+    "clonio-dev/clonio-cli"
+  ]
 }

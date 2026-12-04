@@ -1,0 +1,172 @@
+#!/usr/bin/env bats
+load test_helper
+load git_helper
+bats_require_minimum_version 1.5.0
+
+setup() {
+  setup_env
+  for f in common repos dependabot pinning ci ruleset files pr; do
+    # shellcheck source=/dev/null
+    . "$REPO_ROOT/lib/$f.sh"
+  done
+  common_setup
+  git_setup
+  W="$BATS_TEST_TMPDIR/work"
+  PULLS=api_repos_o_plain_pulls_head_o_chore_repository-defaults_state_open
+}
+
+# compliant: apply the standard to the bare repo once, so staging finds nothing to do.
+make_compliant() {
+  plain_repo o/plain
+  stage o/plain "$BATS_TEST_TMPDIR/w0"
+  git -C "$BATS_TEST_TMPDIR/w0" add -A
+  git -C "$BATS_TEST_TMPDIR/w0" -c user.name=t -c user.email=t@example.com commit -q -m std
+  git -C "$BATS_TEST_TMPDIR/w0" push -q origin HEAD:main
+}
+
+@test "new PR: commit, push branch, POST pulls, print number" {
+  plain_repo o/plain
+  fixture "$PULLS" '[]'
+  fixture api_-X_POST_repos_o_plain_pulls_--input_- '{"number":7}'
+  stage o/plain "$W"
+  run pr_open_or_update o/plain "$W"
+  [ "$status" -eq 0 ]
+  [ "$output" = 7 ]
+  bare_files o/plain chore/repository-defaults | grep -q '^.github/dependabot.yml$'
+  [ "$(git -C "$DEFAULTS_GIT_BASE/o/plain.git" log -1 --format=%an chore/repository-defaults)" = defaults-bot ]
+  [ "$(git -C "$DEFAULTS_GIT_BASE/o/plain.git" log -1 --format=%s chore/repository-defaults)" = "chore: apply repository defaults" ]
+  gh_bodies | grep -v "^---$" | jq -e -s '.[0] | .title == "chore: apply repository defaults" and .head == "chore/repository-defaults" and .base == "main" and (.body | length > 0)' >/dev/null
+}
+
+@test "second apply on a compliant repo: no commit, no push, no PR call" {
+  make_compliant
+  : >"$FAKE_GH_LOG"
+  before="$(git -C "$DEFAULTS_GIT_BASE/o/plain.git" rev-parse --all)"
+  stage o/plain "$W"
+  [ -z "$(git -C "$W" status --porcelain -uall)" ]
+  run pr_open_or_update o/plain "$W"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  [ "$(git -C "$DEFAULTS_GIT_BASE/o/plain.git" rev-parse --all)" = "$before" ]
+  ! gh_calls | grep -q pulls
+}
+
+@test "existing open PR by us: force-push, no create" {
+  plain_repo o/plain
+  fixture "$PULLS" '[{"number":4}]'
+  fixture api_repos_o_plain_pulls_4_commits '[{"commit":{"author":{"name":"defaults-bot"}}}]'
+  # stale branch with unrelated history: force is needed
+  git -C "$BATS_TEST_TMPDIR/src_o_plain" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m stale
+  git -C "$BATS_TEST_TMPDIR/src_o_plain" push -q "$DEFAULTS_GIT_BASE/o/plain.git" HEAD:refs/heads/chore/repository-defaults
+  stage o/plain "$W"
+  run pr_open_or_update o/plain "$W"
+  [ "$status" -eq 0 ]
+  [ "$output" = 4 ]
+  ! gh_calls | grep -q 'POST'
+  bare_files o/plain chore/repository-defaults | grep -q '^.github/dependabot.yml$'
+}
+
+@test "PR with a foreign commit: reported, not pushed" {
+  plain_repo o/plain
+  fixture "$PULLS" '[{"number":4}]'
+  fixture api_repos_o_plain_pulls_4_commits '[{"commit":{"author":{"name":"defaults-bot"}}},{"commit":{"author":{"name":"Rok"}}}]'
+  stage o/plain "$W"
+  run pr_open_or_update o/plain "$W"
+  [ "$status" -eq 0 ]
+  [ "$output" = $'o/plain\tpr\tpr edited, not touched' ]
+  ! git -C "$DEFAULTS_GIT_BASE/o/plain.git" rev-parse -q --verify refs/heads/chore/repository-defaults
+}
+
+@test "empty and settings-only repos: pr_open_or_update does nothing" {
+  fixture api_repos_o_empty '{"private":false}'
+  run pr_open_or_update o/empty "$W"
+  [ "$output" = $'o/empty\tfiles\tempty: files skipped' ]
+  run pr_open_or_update rokde/beacon-core "$W"
+  [ "$output" = $'rokde/beacon-core\tfiles\tfiles skipped (settings only)' ]
+  ! gh_calls | grep -q pulls
+}
+
+# --- gated ---
+
+gated_repo() { # <workflow-content-file>
+  local src="$BATS_TEST_TMPDIR/src_g"
+  mkdir -p "$src/.github/workflows"
+  [ -n "${1:-}" ] && cp "$1" "$src/.github/workflows/ci.yml"
+  mkbare o/plain "$src"
+  repo_fx o/plain
+  fixture api_repos_o_plain_actions_permissions '{"enabled":true,"allowed_actions":"all","sha_pinning_required":false}'
+}
+
+@test "gated: unpinned ref on main waits for the PR number" {
+  gated_repo "$REPO_ROOT/tests/fixtures/ci/ci-unpinned.yml"
+  fixture "$PULLS" '[{"number":9}]'
+  run gated_check o/plain
+  [[ "$output" == *$'o/plain\tactions\tsha_pinning_required: waiting for PR #9'* ]]
+  run gated_apply o/plain
+  [[ "$output" == *"waiting for PR #9"* ]]
+  ! gh_calls | grep -q 'PUT'
+}
+
+@test "gated: unpinned and no PR says waiting for defaults PR" {
+  gated_repo "$REPO_ROOT/tests/fixtures/ci/ci-unpinned.yml"
+  fixture "$PULLS" '[]'
+  run gated_check o/plain
+  [[ "$output" == *"sha_pinning_required: waiting for defaults PR"* ]]
+}
+
+@test "gated: all pinned reports off, apply PUTs sha_pinning_required true" {
+  gated_repo
+  mkdir -p "$BATS_TEST_TMPDIR/p"
+  src="$BATS_TEST_TMPDIR/src_g"
+  printf 'jobs:\n  a:\n    steps:\n      - uses: actions/checkout@%s # v4\n' "$SHA_CO" >"$src/.github/workflows/x.yml"
+  git -C "$src" add -A; git -C "$src" -c user.name=t -c user.email=t@example.com commit -q -m p
+  git -C "$src" push -q "$DEFAULTS_GIT_BASE/o/plain.git" HEAD:main
+  run gated_check o/plain
+  [[ "$output" == *$'o/plain\tactions\tsha_pinning_required: off (want on)'* ]]
+  ! gh_calls | grep -q PUT
+  run gated_apply o/plain
+  gh_calls | grep -q 'PUT repos/o/plain/actions/permissions --input -'
+  gh_bodies | grep -v "^---$" | jq -e -s 'any(.[]; . == {"enabled":true,"allowed_actions":"all","sha_pinning_required":true})' >/dev/null
+}
+
+@test "gated: already on is silent" {
+  gated_repo
+  fixture api_repos_o_plain_actions_permissions '{"enabled":true,"sha_pinning_required":true}'
+  run gated_check o/plain
+  [ -z "$output" ]
+  run gated_apply o/plain
+  ! gh_calls | grep -q PUT
+}
+
+@test "gated: ci.yml with tests-passed triggers the required check" {
+  gated_repo "$REPO_ROOT/tests/fixtures/ci/ci-migrated.yml"
+  fixture "$PULLS" '[]'
+  run gated_check o/plain
+  [[ "$output" == *$'o/plain\truleset\trequired check tests-passed: ready'* ]]
+  ! gh_calls | grep -q rulesets
+  # apply goes through ruleset_apply (private=false, rulesets listed)
+  fixture api_repos_o_plain_rulesets '[]'
+  run gated_apply o/plain
+  gh_calls | grep -q 'POST repos/o/plain/rulesets --input -'
+  gh_bodies | grep -q required_status_checks
+}
+
+@test "gated: no tests-passed means no ruleset call" {
+  gated_repo "$REPO_ROOT/tests/fixtures/ci/ci-unpinned.yml"
+  fixture "$PULLS" '[]'
+  run gated_apply o/plain
+  ! gh_calls | grep -q rulesets
+}
+
+@test "gated: empty repo skipped, settings-only repo still gated" {
+  fixture api_repos_o_empty '{"private":false}'
+  run gated_check o/empty
+  [ "$output" = $'o/empty\tactions\tempty: skipped' ]
+  gated_repo
+  fixture api_repos_rokde_beacon-core '{"default_branch":"main","private":false}'
+  mkdir -p "$DEFAULTS_GIT_BASE/rokde"
+  git clone -q --bare "$BATS_TEST_TMPDIR/src_g" "$DEFAULTS_GIT_BASE/rokde/beacon-core.git"
+  fixture api_repos_rokde_beacon-core_actions_permissions '{"sha_pinning_required":false}'
+  run gated_check rokde/beacon-core
+  [[ "$output" == *"sha_pinning_required: off (want on)"* ]]
+}

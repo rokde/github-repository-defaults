@@ -1,0 +1,153 @@
+#!/usr/bin/env bats
+load test_helper
+load git_helper
+bats_require_minimum_version 1.5.0
+
+setup() {
+  setup_env
+  for f in common repos dependabot pinning ci ruleset files pr; do
+    # shellcheck source=/dev/null
+    . "$REPO_ROOT/lib/$f.sh"
+  done
+  common_setup
+  git_setup
+  W="$BATS_TEST_TMPDIR/work"
+}
+
+changed() { git -C "$W" status --porcelain --no-renames -uall | cut -c4- | sort; }
+
+@test "files_stage on a plain repo changes exactly the expected paths" {
+  plain_repo o/plain
+  run files_stage o/plain "$W"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  run changed
+  expected=".github/dependabot.yml
+.github/workflows/changelog.yml
+.github/workflows/ci.yml
+.github/workflows/dependabot-auto-merge.yml
+.github/workflows/tests.yml
+.github/workflows/update-changelog.yml"
+  [ "$output" = "$expected" ]
+  # pinned
+  grep -q "actions/checkout@$SHA_CO # v4" "$W/.github/workflows/ci.yml"
+  yq '.jobs | has("tests-passed")' "$W/.github/workflows/ci.yml" | grep -q true
+}
+
+@test "{{DEFAULTS_SHA}} is replaced in the written callers" {
+  plain_repo o/plain
+  stage o/plain "$W"
+  grep -q "changelog.yml@$SHA_DEF" "$W/.github/workflows/changelog.yml"
+  grep -q "dependabot-auto-merge.yml@$SHA_DEF" "$W/.github/workflows/dependabot-auto-merge.yml"
+  ! grep -rq '{{DEFAULTS_SHA}}' "$W/.github"
+}
+
+@test "DEFAULTS_SHA falls back to resolve_sha on main" {
+  plain_repo o/plain
+  unset DEFAULTS_SHA
+  printf '%s\n' "$SHA_DEF" >"$DEFAULTS_CACHE/sha_rokde_github-repository-defaults_main"
+  stage o/plain "$W"
+  grep -q "changelog.yml@$SHA_DEF" "$W/.github/workflows/changelog.yml"
+}
+
+@test "auto-merge caller only when ci.yml with tests-passed exists after migration" {
+  src="$BATS_TEST_TMPDIR/src_noci"
+  mkdir -p "$src/.github/workflows"
+  cp "$REPO_ROOT/tests/fixtures/ci/phpstan.yml" "$src/.github/workflows/phpstan.yml"
+  cp "$REPO_ROOT/tests/fixtures/ci/tests.yml" "$src/.github/workflows/tests.yml"
+  mkbare o/noci "$src"; repo_fx o/noci
+  run files_stage o/noci "$W"
+  [[ "$output" == *$'o/noci\tci\tmanual: several test workflows'* ]]
+  [ -f "$W/.github/workflows/changelog.yml" ]
+  [ ! -e "$W/.github/workflows/dependabot-auto-merge.yml" ]
+}
+
+@test "repo-own dependabot-auto-merge.yml is replaced by the caller" {
+  src="$BATS_TEST_TMPDIR/src_own"
+  mkdir -p "$src/.github/workflows"
+  cp "$REPO_ROOT/tests/fixtures/ci/ci-migrated.yml" "$src/.github/workflows/ci.yml"
+  printf 'name: own\n' >"$src/.github/workflows/dependabot-auto-merge.yml"
+  mkbare o/own "$src"; repo_fx o/own
+  stage o/own "$W"
+  grep -q "rokde/github-repository-defaults" "$W/.github/workflows/dependabot-auto-merge.yml"
+}
+
+@test "identical FUNDING.yml removed, differing one kept" {
+  src="$BATS_TEST_TMPDIR/src_f1"
+  mkdir -p "$src/.github"
+  cp "$REPO_ROOT/templates/FUNDING.yml" "$src/.github/FUNDING.yml"
+  mkbare o/f1 "$src"; repo_fx o/f1
+  stage o/f1 "$W"
+  [ ! -e "$W/.github/FUNDING.yml" ]
+  run changed
+  [[ "$output" == *".github/FUNDING.yml"* ]]
+
+  src="$BATS_TEST_TMPDIR/src_f2"
+  mkdir -p "$src/.github"
+  printf 'github: someone\n' >"$src/.github/FUNDING.yml"
+  mkbare o/f2 "$src"; repo_fx o/f2
+  stage o/f2 "$BATS_TEST_TMPDIR/work2"
+  [ -f "$BATS_TEST_TMPDIR/work2/.github/FUNDING.yml" ]
+}
+
+@test "owner FUNDING template wins over the default" {
+  src="$BATS_TEST_TMPDIR/src_f3"
+  mkdir -p "$src"
+  cp "$REPO_ROOT/templates/FUNDING.clonio-dev.yml" "$src/FUNDING.yml"
+  mkbare clonio-dev/x "$src"; repo_fx clonio-dev/x
+  stage clonio-dev/x "$W"
+  [ ! -e "$W/FUNDING.yml" ]
+}
+
+@test "workflow-release repos get the changelog report" {
+  plain_repo donePM/nudged
+  run files_stage donePM/nudged "$W"
+  [[ "$output" == *$'donePM/nudged\tchangelog\trelease created by a workflow: call changelog.yml from the release workflow by hand'* ]]
+  plain_repo o/plain
+  run files_stage o/plain "$BATS_TEST_TMPDIR/w2"
+  [[ "$output" != *changelog* ]]
+}
+
+@test "empty repo: files skipped, no further file calls" {
+  fixture api_repos_o_empty '{"private":false}'
+  run files_stage o/empty "$W"
+  [ "$status" -eq 0 ]
+  [ "$output" = $'o/empty\tfiles\tempty: files skipped' ]
+  [ ! -e "$W/.git" ]
+  run files_check o/empty
+  [ "$output" = $'o/empty\tfiles\tempty: files skipped' ]
+}
+
+@test "default branch set but nothing to clone counts as empty" {
+  git init -q --bare "$DEFAULTS_GIT_BASE/o/hollow.git" 2>/dev/null || { mkdir -p "$DEFAULTS_GIT_BASE/o"; git init -q --bare "$DEFAULTS_GIT_BASE/o/hollow.git"; }
+  repo_fx o/hollow
+  run files_stage o/hollow "$W"
+  [ "$output" = $'o/hollow\tfiles\tempty: files skipped' ]
+}
+
+@test "settings-only repo: files skipped" {
+  plain_repo rokde/beacon-core
+  run files_stage rokde/beacon-core "$W"
+  [ "$output" = $'rokde/beacon-core\tfiles\tfiles skipped (settings only)' ]
+  [ ! -e "$W/.git" ]
+}
+
+@test "files_check reports each changed path, never pushes" {
+  plain_repo o/plain
+  before="$(git -C "$DEFAULTS_GIT_BASE/o/plain.git" rev-parse --all)"
+  run files_check o/plain
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'o/plain\tfiles\t.github/dependabot.yml: would change'* ]]
+  [[ "$output" == *$'o/plain\tfiles\t.github/workflows/tests.yml: would change'* ]]
+  [ "$(git -C "$DEFAULTS_GIT_BASE/o/plain.git" rev-parse --all)" = "$before" ]
+  [ "$(deviation_count)" -ge 5 ]
+}
+
+@test "files_check reports manual ci cases" {
+  src="$BATS_TEST_TMPDIR/src_m"
+  mkdir -p "$src"
+  printf 'x\n' >"$src/README.md"
+  mkbare o/m "$src"; repo_fx o/m
+  run files_check o/m
+  [[ "$output" == *$'o/m\tci\tmanual: no tests'* ]]
+}
