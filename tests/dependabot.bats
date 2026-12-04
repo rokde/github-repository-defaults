@@ -101,3 +101,7 @@ golden() {
   DEFAULTS_CONFIG="$BATS_TEST_TMPDIR/c.json" run dependabot_render "$FX/plain.tree"
   [[ "$output" == *"interval: daily"* && "$output" == *"default-days: 9"* ]]
 }
+
+@test "bun lockfile: bun instead of npm for that directory, existing bun entry not duplicated" {
+  golden bun bun.expected.yml existing-bun.yml
+}

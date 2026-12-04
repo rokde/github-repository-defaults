@@ -11,9 +11,11 @@
     "rokde/coffeechain"
   ],
   "settings_only": [
+    "donePM/.github",
     "robert-kummer/workshop-InstaPoster",
     "rokde/notes",
-    "rokde/jetbrains-ide-settings"
+    "rokde/jetbrains-ide-settings",
+    "donePM/homebrew-tap"
   ],
   "merge": {
     "allow_squash_merge": true,

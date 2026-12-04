@@ -1,0 +1,6 @@
+apps/app/package.json
+apps/app/bun.lock
+apps/legacy/package.json
+apps/legacy/bun.lockb
+web/package.json
+web/package-lock.json

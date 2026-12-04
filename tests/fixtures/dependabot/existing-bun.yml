@@ -1,0 +1,9 @@
+version: 2
+updates:
+  - package-ecosystem: bun
+    directory: /apps/app
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]

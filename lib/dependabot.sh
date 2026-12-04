@@ -55,7 +55,7 @@ dependabot_render() {
 
 # _dependabot_build <tree> <existing-or-empty> <out-file>
 _dependabot_build() {
-  local tree="$1" existing="$2" doc="$3" cfg composer npm docker ps
+  local tree="$1" existing="$2" doc="$3" cfg composer npm bun docker ps
   if [ -n "$existing" ] && ! yq '.' "$existing" >/dev/null 2>&1; then
     _dependabot_err "existing file is not valid YAML: $existing"
     return 1
@@ -66,13 +66,14 @@ _dependabot_build() {
   }
   if ! composer="$(_dependabot_dirs "$tree" composer.json | _dependabot_lines_json)" ||
     ! npm="$(_dependabot_dirs "$tree" package.json | _dependabot_lines_json)" ||
+    ! bun="$({ _dependabot_dirs "$tree" bun.lock && _dependabot_dirs "$tree" bun.lockb; } | sort -u | _dependabot_lines_json)" ||
     ! docker="$(_dependabot_dirs "$tree" Dockerfile | _dependabot_lines_json)"; then
     _dependabot_err "cannot read tree: $tree"
     return 1
   fi
 
   printf '%s' "$cfg" | jq --argjson composer "$composer" --argjson npm "$npm" \
-    --argjson docker "$docker" '
+    --argjson bun "$bun" --argjson docker "$docker" '
     . as $c
     | def common: {schedule: {interval: $c.interval}, labels: $c.labels,
                    cooldown: {"default-days": $c.cooldown_default_days}};
@@ -81,8 +82,11 @@ _dependabot_build() {
         + {groups: {"github-actions": $c.groups["github-actions"]}}]
       + (if ($composer | length) > 0
          then [{"package-ecosystem": "composer", directories: $composer} + common] else [] end)
-      + [$npm[] | {"package-ecosystem": "npm", directory: .} + common
-          + {groups: {vite: $c.groups.vite}}]
+      # package.json dirs with a bun lockfile are managed by the bun ecosystem
+      + [$npm[] | select(. as $d | $bun | index($d) | not)
+          | {"package-ecosystem": "npm", directory: .} + common + {groups: {vite: $c.groups.vite}}]
+      + [$npm[] | select(. as $d | $bun | index($d))
+          | {"package-ecosystem": "bun", directory: .} + common + {groups: {vite: $c.groups.vite}}]
       + [$docker[] | {"package-ecosystem": "docker", directory: .} + common]
     )}' | yq -P -o yaml '.' >"$doc" 2>/dev/null
   ps=("${PIPESTATUS[@]}")
@@ -132,7 +136,7 @@ EOK
   n="$(yq '.updates // [] | length' "$existing")" || return 1
   i=0
   while [ "$i" -lt "$n" ]; do
-    if [ "$(yq ".updates[$i].package-ecosystem | test(\"^(github-actions|composer|npm|docker)\$\")" "$existing")" = false ]; then
+    if [ "$(yq ".updates[$i].package-ecosystem | test(\"^(github-actions|composer|npm|bun|docker)\$\")" "$existing")" = false ]; then
       F="$existing" yq -i ".updates += [load(strenv(F)).updates[$i]]" "$doc" || return 1
     fi
     i=$((i + 1))
