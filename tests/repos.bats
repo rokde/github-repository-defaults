@@ -109,3 +109,12 @@ O='api_--paginate_orgs_acme_repos_per_page_100_type_all'
   echo "$stderr" | grep -q $'^acme\trepos\tlisting failed'
   [ "$(deviation_count)" -eq 1 ]
 }
+
+@test "a repo whose repos/<r> cannot be read is still emitted" {
+  set_repos "$U" "$(entry rokde/a)" "$(entry rokde/b)"
+  mkrepo rokde/a
+  fixture api_repos_rokde_b '{"message":"Forbidden"}' 403
+  run repos_in_scope
+  [ "$status" -eq 0 ]
+  [ "$output" = $'rokde/a\nrokde/b' ]
+}

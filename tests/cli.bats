@@ -85,6 +85,7 @@ listing() { # <names...>
   [ "$status" -eq 0 ]
   [ "$output" = "$(printf 'o/ex\tscope\tnot in scope\n0 repos, 0 deviations, 1 skipped')" ]
   no_call '\.github'
+  no_call 'repos/o/ex'
 }
 
 @test "check: archived and foreign-owner arguments are not in scope" {
@@ -145,6 +146,54 @@ pr_repo() {
   api_fx ok
   fixture api_repos_o_ok_rulesets '[]'
   run "$CLI" apply o/ok
+  [ "$status" -eq 0 ]
   gh_calls | grep -q 'POST repos/o/ok/rulesets --input -'
+  no_call pulls
   if gh_bodies | grep -q required_status_checks; then false; fi
+}
+
+@test "check: unreadable repo in the owner listing is reported, next repo still processed" {
+  bare_plain ok
+  api_fx ok
+  fixture api_repos_o_locked '{"message":"Forbidden"}' 403
+  listing locked ok
+  run "$CLI" check
+  [ "$status" -eq 1 ]
+  [[ "$output" == *$'o/locked\trepo\tcannot read repository (HTTP 403)'* ]]
+  [[ "$output" == *$'o/ok\tfiles\tfiles skipped (settings only)'* ]]
+  [ "${lines[${#lines[@]}-1]}" = "2 repos, 1 deviations, 0 skipped" ]
+}
+
+# compliant_ci_repo: o/pr with a migrated ci.yml, all standard files already on main, and a
+# ruleset that already contains the required check.
+compliant_ci_repo() {
+  pr_repo
+  run bash -c '
+    set -e
+    for f in common repos dependabot pinning ci ruleset files pr; do . "$1/lib/$f.sh"; done
+    DEFAULTS_CACHE="$2/c0"; common_setup
+    files_stage o/pr "$2/w0"
+    git -C "$2/w0" add -A
+    git -C "$2/w0" -c user.name=t -c user.email=t@example.com commit -q -m std
+    git -C "$2/w0" push -q origin HEAD:main
+  ' _ "$REPO_ROOT" "$BATS_TEST_TMPDIR"
+  [ "$status" -eq 0 ]
+  fixture api_repos_o_pr_rulesets '[{"id":7,"name":"protected-main"}]'
+  fixture api_repos_o_pr_rulesets_7 "$(ruleset_desired_json 1)"
+  : >"$FAKE_GH_LOG"
+}
+
+@test "check: ready ci and a ruleset with the required check is fully compliant" {
+  compliant_ci_repo
+  run "$CLI" check o/pr
+  [ "$status" -eq 0 ]
+  [ "$output" = "1 repos, 0 deviations, 0 skipped" ]
+}
+
+@test "check: ready ci and a ruleset without the required check reports a ruleset deviation" {
+  compliant_ci_repo
+  fixture api_repos_o_pr_rulesets_7 "$(ruleset_desired_json 0)"
+  run "$CLI" check o/pr
+  [ "$status" -eq 1 ]
+  [[ "$output" == *$'o/pr\truleset\tprotected-main: differs'* ]]
 }

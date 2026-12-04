@@ -58,8 +58,10 @@ repos_in_scope() {
   done | sort -u | while IFS= read -r repo; do
     _in_config_list exclude "$repo" && continue
     json="$(repo_json "$repo")"
-    [ -n "$json" ] || continue
-    printf '%s' "$json" | jq -e '.archived == true' >/dev/null && continue
+    # unreadable: still emitted, so the caller reports it
+    if [ -n "$json" ]; then
+      printf '%s' "$json" | jq -e '.archived == true' >/dev/null && continue
+    fi
     printf '%s\n' "$repo"
   done
 }
