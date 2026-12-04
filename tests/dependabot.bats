@@ -1,5 +1,6 @@
 #!/usr/bin/env bats
 load test_helper
+bats_require_minimum_version 1.5.0
 
 FX="$BATS_TEST_DIRNAME/fixtures/dependabot"
 
@@ -20,6 +21,46 @@ golden() {
 
 @test "beacon-like tree: github-actions, composer dirs, npm per dir, docker" {
   golden beacon beacon.expected.yml
+}
+
+@test "docker entries: one per Dockerfile directory" {
+  golden docker docker.expected.yml
+}
+
+@test "invalid existing YAML: non-zero, nothing on stdout" {
+  printf 'updates: [unclosed\n  - x: : :\n' >"$BATS_TEST_TMPDIR/bad.yml"
+  run --separate-stderr dependabot_render "$FX/plain.tree" "$BATS_TEST_TMPDIR/bad.yml"
+  [ "$status" -ne 0 ]
+  [ -z "$output" ]
+  [[ "$stderr" == *"not valid YAML"* ]]
+}
+
+@test "missing tree file: non-zero, nothing on stdout" {
+  run --separate-stderr dependabot_render "$BATS_TEST_TMPDIR/nope.tree"
+  [ "$status" -ne 0 ]
+  [ -z "$output" ]
+  [[ "$stderr" == *"cannot read tree file"* ]]
+}
+
+@test "unreadable config: non-zero, nothing on stdout" {
+  DEFAULTS_CONFIG="$BATS_TEST_TMPDIR/nope.json" run --separate-stderr dependabot_render "$FX/plain.tree"
+  [ "$status" -ne 0 ]
+  [ -z "$output" ]
+}
+
+@test "empty existing file is treated as absent" {
+  : >"$BATS_TEST_TMPDIR/empty.yml"
+  golden plain plain.expected.yml
+  run dependabot_render "$FX/plain.tree" "$BATS_TEST_TMPDIR/empty.yml"
+  [ "$output" = "$(cat "$FX/plain.expected.yml")" ]
+}
+
+@test "no temp files are left behind" {
+  export TMPDIR="$BATS_TEST_TMPDIR/tmp"; mkdir -p "$TMPDIR"
+  dependabot_render "$FX/beacon.tree" >/dev/null
+  printf 'x: [\n' >"$BATS_TEST_TMPDIR/bad.yml"
+  dependabot_render "$FX/beacon.tree" "$BATS_TEST_TMPDIR/bad.yml" 2>/dev/null || true
+  [ -z "$(ls -A "$TMPDIR")" ]
 }
 
 @test "tree without composer or npm yields only github-actions" {

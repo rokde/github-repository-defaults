@@ -22,16 +22,56 @@ _dependabot_lines_json() {
   jq -R . | jq -s .
 }
 
-# dependabot_render <tree-file> [existing-dependabot.yml]: print the full YAML.
-dependabot_render() {
-  local tree="$1" existing="${2:-}" work doc composer npm docker
-  work="$(mktemp -d "${TMPDIR:-/tmp}/depbot.XXXXXX")"
-  composer="$(_dependabot_dirs "$tree" composer.json | _dependabot_lines_json)"
-  npm="$(_dependabot_dirs "$tree" package.json | _dependabot_lines_json)"
-  docker="$(_dependabot_dirs "$tree" Dockerfile | _dependabot_lines_json)"
+# _dependabot_err <message>: error line on stderr.
+_dependabot_err() {
+  printf 'dependabot_render: %s\n' "$1" >&2
+}
 
-  doc="$work/out.yml"
-  config '.dependabot' | jq --argjson composer "$composer" --argjson npm "$npm" \
+# dependabot_render <tree-file> [existing-dependabot.yml]: print the full YAML.
+# On any failure: nothing on stdout, a message on stderr, return 1.
+dependabot_render() {
+  local tree="$1" existing="${2:-}" tmp rc
+  if [ ! -r "$tree" ]; then
+    _dependabot_err "cannot read tree file: $tree"
+    return 1
+  fi
+  # an empty existing file counts as absent
+  if [ -n "$existing" ] && [ ! -s "$existing" ]; then
+    existing=""
+  fi
+  tmp="$(mktemp "${TMPDIR:-/tmp}/depbot.XXXXXX")" || {
+    _dependabot_err "cannot create temp file"
+    return 1
+  }
+  _dependabot_build "$tree" "$existing" "$tmp"
+  rc=$?
+  if [ "$rc" -eq 0 ]; then
+    cat "$tmp"
+    rc=$?
+  fi
+  rm -f "$tmp"
+  return "$rc"
+}
+
+# _dependabot_build <tree> <existing-or-empty> <out-file>
+_dependabot_build() {
+  local tree="$1" existing="$2" doc="$3" cfg composer npm docker ps
+  if [ -n "$existing" ] && ! yq '.' "$existing" >/dev/null 2>&1; then
+    _dependabot_err "existing file is not valid YAML: $existing"
+    return 1
+  fi
+  cfg="$(config '.dependabot')" && [ -n "$cfg" ] && [ "$cfg" != null ] || {
+    _dependabot_err "cannot read .dependabot from defaults.json"
+    return 1
+  }
+  if ! composer="$(_dependabot_dirs "$tree" composer.json | _dependabot_lines_json)" ||
+    ! npm="$(_dependabot_dirs "$tree" package.json | _dependabot_lines_json)" ||
+    ! docker="$(_dependabot_dirs "$tree" Dockerfile | _dependabot_lines_json)"; then
+    _dependabot_err "cannot read tree: $tree"
+    return 1
+  fi
+
+  printf '%s' "$cfg" | jq --argjson composer "$composer" --argjson npm "$npm" \
     --argjson docker "$docker" '
     . as $c
     | def common: {schedule: {interval: $c.interval}, labels: $c.labels,
@@ -44,38 +84,43 @@ dependabot_render() {
       + [$npm[] | {"package-ecosystem": "npm", directory: .} + common
           + {groups: {vite: $c.groups.vite}}]
       + [$docker[] | {"package-ecosystem": "docker", directory: .} + common]
-    )}' | yq -P -o yaml '.' >"$doc"
-
-  if [ -n "$existing" ] && [ -s "$existing" ]; then
-    _dependabot_preserve "$doc" "$existing"
+    )}' | yq -P -o yaml '.' >"$doc" 2>/dev/null
+  ps=("${PIPESTATUS[@]}")
+  if [ "${ps[1]}" -ne 0 ] || [ "${ps[2]}" -ne 0 ] || [ ! -s "$doc" ]; then
+    _dependabot_err "cannot generate config"
+    return 1
   fi
-  cat "$doc"
-  rm -rf "$work"
+
+  if [ -n "$existing" ]; then
+    _dependabot_preserve "$doc" "$existing" "$cfg" || {
+      _dependabot_err "cannot merge existing config: $existing"
+      return 1
+    }
+  fi
 }
 
-# _dependabot_preserve <generated> <existing>: copy preserved keys from the matching
-# existing entry (same ecosystem and directory, else first of the ecosystem), append
-# entries of ecosystems we do not generate, keep top-level registries.
+# _dependabot_preserve <generated> <existing> <cfg-json>: copy preserved keys from the
+# matching existing entry (same ecosystem and directory(ies), else first of the ecosystem),
+# append entries of ecosystems we do not generate, keep top-level registries.
 _dependabot_preserve() {
-  local doc="$1" existing="$2" n i eco dir key match keys generated
-  generated='["github-actions","composer","npm","docker"]'
-  keys="$(config '.dependabot.preserve_keys[]')"
-  n="$(yq '.updates | length' "$doc")"
+  local doc="$1" existing="$2" cfg="$3" n i eco key match keys dir
+  keys="$(printf '%s' "$cfg" | jq -r '.preserve_keys[]')" || return 1
+  n="$(yq '.updates | length' "$doc")" || return 1
   i=0
   while [ "$i" -lt "$n" ]; do
-    eco="$(yq ".updates[$i].package-ecosystem" "$doc")"
-    # existing entry index: same ecosystem and same directory(ies), else first of the ecosystem
-    dir="$(yq ".updates[$i] | (.directory // (.directories | join(\",\")))" "$doc")"
+    eco="$(yq ".updates[$i].package-ecosystem" "$doc")" || return 1
+    dir="$(yq ".updates[$i] | (.directory // (.directories | join(\",\")))" "$doc")" || return 1
     match="$(yq -o json '.updates // []' "$existing" | jq -r --arg E "$eco" --arg D "$dir" '
         to_entries | map(select(.value["package-ecosystem"] == $E)) as $same
         | ($same | map(select((.value.directory // (.value.directories // [] | join(","))) == $D))
            | first // null) as $exact
-        | ($exact // ($same | first // null)) | if . == null then "" else .key end')"
+        | ($exact // ($same | first // null)) | if . == null then "" else .key end')" || return 1
     if [ -n "$match" ]; then
       while IFS= read -r key; do
         [ -n "$key" ] || continue
-        if [ "$(yq ".updates[$match] | has(\"$key\")" "$existing")" = true ]; then
-          yq -i ".updates[$i].\"$key\" = load(\"$existing\").updates[$match].\"$key\"" "$doc"
+        if [ "$(K="$key" yq ".updates[$match] | has(strenv(K))" "$existing")" = true ]; then
+          K="$key" F="$existing" yq -i \
+            ".updates[$i][strenv(K)] = load(strenv(F)).updates[$match][strenv(K)]" "$doc" || return 1
         fi
       done <<EOK
 $keys
@@ -84,15 +129,15 @@ EOK
     i=$((i + 1))
   done
   # entries of ecosystems we do not generate, verbatim
-  n="$(yq ".updates // [] | length" "$existing")"
+  n="$(yq '.updates // [] | length' "$existing")" || return 1
   i=0
   while [ "$i" -lt "$n" ]; do
-    if [ "$(yq ".updates[$i].package-ecosystem as \$e | $generated | contains([\$e])" "$existing")" = false ]; then
-      yq -i ".updates += [load(\"$existing\").updates[$i]]" "$doc"
+    if [ "$(yq ".updates[$i].package-ecosystem | test(\"^(github-actions|composer|npm|docker)\$\")" "$existing")" = false ]; then
+      F="$existing" yq -i ".updates += [load(strenv(F)).updates[$i]]" "$doc" || return 1
     fi
     i=$((i + 1))
   done
   if [ "$(yq 'has("registries")' "$existing")" = true ]; then
-    yq -i ".registries = load(\"$existing\").registries" "$doc"
+    F="$existing" yq -i '.registries = load(strenv(F)).registries' "$doc" || return 1
   fi
 }
