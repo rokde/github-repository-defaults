@@ -128,21 +128,23 @@ files_stage() {
     manual*) report "$repo" ci "manual: ${plan#manual }" ;;
   esac
 
-  # callers
-  if [ -f "$wf/update-changelog.yml" ] && readme_references_workflow "$dir" update-changelog.yml; then
-    report "$repo" files "README references removed workflow update-changelog.yml: fix by hand"
-  fi
-  rm -f "$wf/update-changelog.yml"
-  if [ "$(ci_plan "$wf")" = ok ]; then
-    rm -f "$wf/dependabot-auto-merge.yml"
-    _files_caller "$DEFAULTS_ROOT/templates/workflows/dependabot-auto-merge.yml" "$wf/dependabot-auto-merge.yml" "$sha" "$tag"
-  elif [ -f "$wf/dependabot-auto-merge.yml" ]; then
-    rm -f "$wf/dependabot-auto-merge.yml"
-    report "$repo" files "dependabot-auto-merge.yml removed: no ci.yml with tests-passed"
-  fi
-  _files_caller "$DEFAULTS_ROOT/templates/workflows/changelog.yml" "$wf/changelog.yml" "$sha" "$tag"
-  if _in_config_list workflow_release "$repo"; then
-    report "$repo" changelog "release created by a workflow: call changelog.yml from the release workflow by hand"
+  # callers (not in the defaults repo itself: there these names are the reusable workflows)
+  if [ "$repo" != rokde/github-repository-defaults ]; then
+    if [ -f "$wf/update-changelog.yml" ] && readme_references_workflow "$dir" update-changelog.yml; then
+      report "$repo" files "README references removed workflow update-changelog.yml: fix by hand"
+    fi
+    rm -f "$wf/update-changelog.yml"
+    if [ "$(ci_plan "$wf")" = ok ]; then
+      rm -f "$wf/dependabot-auto-merge.yml"
+      _files_caller "$DEFAULTS_ROOT/templates/workflows/dependabot-auto-merge.yml" "$wf/dependabot-auto-merge.yml" "$sha" "$tag"
+    elif [ -f "$wf/dependabot-auto-merge.yml" ]; then
+      rm -f "$wf/dependabot-auto-merge.yml"
+      report "$repo" files "dependabot-auto-merge.yml removed: no ci.yml with tests-passed"
+    fi
+    _files_caller "$DEFAULTS_ROOT/templates/workflows/changelog.yml" "$wf/changelog.yml" "$sha" "$tag"
+    if _in_config_list workflow_release "$repo"; then
+      report "$repo" changelog "release created by a workflow: call changelog.yml from the release workflow by hand"
+    fi
   fi
 
   # FUNDING.yml: remove only when identical to the owner template

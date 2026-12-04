@@ -270,3 +270,17 @@ MD
   run files_stage o/quiet "$W"
   [[ "$output" != *"update-changelog"* ]]
 }
+
+@test "the defaults repo itself keeps its reusable workflows: no callers written" {
+  src="$BATS_TEST_TMPDIR/src_self"
+  mkdir -p "$src/.github/workflows"
+  cp "$REPO_ROOT/tests/fixtures/ci/ci-migrated.yml" "$src/.github/workflows/ci.yml"
+  printf 'name: reusable changelog\non: workflow_call\n' >"$src/.github/workflows/changelog.yml"
+  printf 'name: reusable auto-merge\non: workflow_call\n' >"$src/.github/workflows/dependabot-auto-merge.yml"
+  mkbare rokde/github-repository-defaults "$src"; repo_fx rokde/github-repository-defaults
+  run files_stage rokde/github-repository-defaults "$W"
+  [ "$status" -eq 0 ]
+  grep -q 'reusable changelog' "$W/.github/workflows/changelog.yml"
+  grep -q 'reusable auto-merge' "$W/.github/workflows/dependabot-auto-merge.yml"
+  [ -f "$W/.github/dependabot.yml" ]
+}
