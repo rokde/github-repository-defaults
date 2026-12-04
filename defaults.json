@@ -16,7 +16,8 @@
     "rokde/notes",
     "rokde/jetbrains-ide-settings",
     "donePM/homebrew-tap",
-    "clonio-dev/.github"
+    "clonio-dev/.github",
+    "php-script/.github"
   ],
   "merge": {
     "allow_squash_merge": true,
