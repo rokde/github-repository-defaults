@@ -49,10 +49,11 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           BASE: ${{ github.event.repository.default_branch }}
           APP_SLUG: ${{ steps.app.outputs.app-slug }}
-          USER_ID: ${{ steps.app.outputs.user-id }}
         run: |
+          user_id="$(gh api "/users/${APP_SLUG}[bot]" --jq .id)"
+          [ -n "$user_id" ] || { echo "cannot resolve user id of ${APP_SLUG}[bot]" >&2; exit 1; }
           git config user.name "${APP_SLUG}[bot]"
-          git config user.email "${USER_ID}+${APP_SLUG}[bot]@users.noreply.github.com"
+          git config user.email "${user_id}+${APP_SLUG}[bot]@users.noreply.github.com"
           git diff --quiet CHANGELOG.md && { echo "No changelog change"; exit 0; }
           branch="changelog/$TAG"
           git switch -c "$branch"

@@ -20,10 +20,11 @@ setup() {
 }
 
 @test "pinned uses: carry a version comment" {
-  local f
+  local f bad=""
   for f in $FILES; do
-    ! grep -E 'uses: [^ ]+@[0-9a-f]{40}$' "$f"
+    bad="$bad$(grep -E 'uses: [^ ]+@[0-9a-f]{40}$' "$f" || true)"
   done
+  [ -z "$bad" ] || { echo "no version comment: $bad"; false; }
 }
 
 @test "all workflow files and FUNDING files parse with yq" {
@@ -67,11 +68,11 @@ setup() {
 }
 
 @test "no run: block interpolates inputs or event data" {
-  local f
+  local f bad=""
   for f in $FILES; do
-    run yq '.. | select(has("run")) | .run' "$f"
-    ! printf '%s' "$output" | grep -E '\$\{\{ *(inputs\.|github\.event\.)'
+    bad="$bad$(yq '.. | select(has("run")) | .run' "$f" | grep -E '\$\{\{ *(inputs\.|github\.event\.|steps\.[^}]*outputs)' || true)"
   done
+  [ -z "$bad" ] || { echo "injection risk: $bad"; false; }
 }
 
 @test "ci.yml has bats, shellcheck and the tests-passed job" {
