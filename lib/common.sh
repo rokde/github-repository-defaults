@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2034  # DEVIATIONS and API_STATUS are read by callers
+# Shared helpers, sourced by bin/defaults and the tests. Bash 3.2 compatible.
+
+DEFAULTS_ROOT="${DEFAULTS_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+DEVIATIONS=0
+API_STATUS=""
+
+# Per-run scratch dir. Deviations are appended to $DEFAULTS_CACHE/deviations so
+# counts survive subshells (ruling R1). bin/defaults removes it on exit when we made it.
+common_setup() {
+  if [ -z "${DEFAULTS_CACHE:-}" ]; then
+    DEFAULTS_CACHE="$(mktemp -d "${TMPDIR:-/tmp}/defaults.XXXXXX")"
+    DEFAULTS_CACHE_OWNED=1
+  fi
+  export DEFAULTS_CACHE
+  mkdir -p "$DEFAULTS_CACHE"
+  : >>"$DEFAULTS_CACHE/deviations"
+}
+
+common_cleanup() {
+  if [ "${DEFAULTS_CACHE_OWNED:-0}" = 1 ] && [ -n "${DEFAULTS_CACHE:-}" ]; then
+    rm -rf "$DEFAULTS_CACHE"
+  fi
+}
+
+# config <jq-filter>: print a value from defaults.json (override: DEFAULTS_CONFIG).
+config() {
+  jq -r "$1" "${DEFAULTS_CONFIG:-$DEFAULTS_ROOT/defaults.json}"
+}
+
+# report <repo> <area> <message>: a deviation.
+report() {
+  printf '%s\t%s\t%s\n' "$1" "$2" "$3"
+  DEVIATIONS=1
+  printf '%s\t%s\t%s\n' "$1" "$2" "$3" >>"$DEFAULTS_CACHE/deviations"
+}
+
+# info <repo> <area> <message>: same line format, not a deviation.
+info() {
+  printf '%s\t%s\t%s\n' "$1" "$2" "$3"
+}
+
+# deviation_count: number of deviations reported, subshells included.
+deviation_count() {
+  wc -l <"$DEFAULTS_CACHE/deviations" | tr -d ' '
+}
+
+# api <gh api args...>: body on stdout, HTTP status in API_STATUS (and in
+# $DEFAULTS_CACHE/last_status, since $(api ...) runs in a subshell and loses the
+# global). Never fails on 4xx/5xx; a transport error gives status 000.
+# Do not pass --jq/--include: pipe the body to jq instead.
+api() {
+  local out status
+  out="$(gh api --include "$@" 2>/dev/null)" || true
+  status="$(printf '%s\n' "$out" | head -n 1 | tr -d '\r' | awk '{print $2}')"
+  case "$status" in
+    [0-9][0-9][0-9]) ;;
+    *) status=000 ;;
+  esac
+  API_STATUS="$status"
+  printf '%s\n' "$status" >"${DEFAULTS_CACHE:-/tmp}/last_status" 2>/dev/null || true
+  # body = everything after the first blank line (CRLF tolerated)
+  printf '%s\n' "$out" | awk 'body { print } /^\r?$/ && !body { body = 1 }'
+  return 0
+}
+
+# is_free_private <repo-json>: true when the repo is private. All owners are on
+# the Free plan, so private implies no rulesets / secret scanning.
+is_free_private() {
+  printf '%s' "$1" | jq -e '.private == true' >/dev/null 2>&1
+}

@@ -1,0 +1,48 @@
+{
+  "owners": ["rokde", "donePM", "clonio-dev", "php-script", "notizbereich", "robert-kummer"],
+  "exclude": ["rokde/coffeechain"],
+  "settings_only": ["rokde/beacon-core", "rokde/beacon-dashboard", "rokde/beacon-recorder"],
+  "merge": {
+    "allow_squash_merge": true,
+    "allow_merge_commit": false,
+    "allow_rebase_merge": false,
+    "squash_merge_commit_title": "PR_TITLE",
+    "squash_merge_commit_message": "PR_BODY",
+    "allow_auto_merge": true,
+    "delete_branch_on_merge": true,
+    "allow_update_branch": true
+  },
+  "actions": {
+    "allowed_actions": "all",
+    "sha_pinning_required": true
+  },
+  "ruleset": {
+    "name": "protected-main",
+    "target": "~DEFAULT_BRANCH",
+    "enforcement": "active",
+    "rules": ["deletion", "non_fast_forward", "required_linear_history", "pull_request", "required_status_checks"],
+    "required_approvals": 0,
+    "required_status_check_context": "tests-passed",
+    "bypass": { "actor_type": "RepositoryRole", "role": "Admin", "bypass_mode": "always" }
+  },
+  "dependabot": {
+    "interval": "weekly",
+    "labels": ["dependencies"],
+    "cooldown_default_days": 5,
+    "groups": {
+      "github-actions": { "patterns": ["*"] },
+      "vite": ["vite", "@vitejs/*", "laravel-vite-plugin", "@tailwindcss/vite", "vitest"]
+    },
+    "preserve_keys": ["ignore", "registries", "versioning-strategy", "target-branch", "allow"]
+  },
+  "funding": {
+    "custom": "https://www.paypal.me/rok",
+    "buy_me_a_coffee": "robertkummer",
+    "extra": { "clonio-dev": { "github": "clonio-dev" } }
+  },
+  "pr": {
+    "branch": "chore/repository-defaults",
+    "title": "chore: apply repository defaults"
+  },
+  "app": { "id": null, "slug": null }
+}

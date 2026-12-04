@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# defaults: check/apply one GitHub repository standard across many repos via gh.
+set -uo pipefail
+
+DEFAULTS_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export DEFAULTS_ROOT
+
+for f in "$DEFAULTS_ROOT"/lib/*.sh; do
+  # shellcheck source=/dev/null
+  . "$f"
+done
+
+usage() {
+  printf 'usage: defaults <check|apply> [repo...]\n' >&2
+}
+
+main() {
+  common_setup
+  trap common_cleanup EXIT
+  local cmd="${1:-}"
+  case "$cmd" in
+    check | apply)
+      shift
+      printf 'defaults: %s not implemented yet\n' "$cmd" >&2
+      return 2
+      ;;
+    *)
+      usage
+      return 2
+      ;;
+  esac
+}
+
+main "$@"
