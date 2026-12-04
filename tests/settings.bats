@@ -122,6 +122,14 @@ patch_body() { gh_bodies | sed '/^---$/q' | grep -v '^---$' | jq -cS .; }
   ! gh_bodies | grep -q security_and_analysis
 }
 
+@test "private repo: allow_auto_merge is not checked or patched (not available on free)" {
+  compliant rokde/a '.private=true | .allow_auto_merge=false | del(.security_and_analysis)'
+  run settings_check rokde/a
+  [[ "$output" != *allow_auto_merge* ]] || false
+  run settings_apply rokde/a
+  ! gh_calls | grep -q PATCH
+}
+
 @test "public repo with secret scanning off: reported and patched" {
   compliant rokde/a '.security_and_analysis.secret_scanning.status="disabled"'
   run settings_check rokde/a

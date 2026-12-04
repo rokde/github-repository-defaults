@@ -46,14 +46,15 @@ has_projects() {
 
 # _settings_diff <repo-json> <wiki:0|1> <projects:0|1>: JSON {top:[{key,have,want}],
 # sa:[{key,have,want}]} with only the keys that differ. wiki/projects 1 = has content,
-# so the feature is left alone. sa is empty for private repos.
+# so the feature is left alone. sa is empty and allow_auto_merge is not compared for
+# private repos (not available on free).
 _settings_diff() {
   local private=false
   is_free_private "$1" && private=true
   jq -c --argjson merge "$(config .merge)" --argjson wiki "$2" --argjson proj "$3" \
     --argjson private "$private" '
     . as $r
-    | ($merge
+    | (($merge | if $private then del(.allow_auto_merge) else . end)
        + (if $wiki == 1 then {} else {has_wiki: false} end)
        + (if $proj == 1 then {} else {has_projects: false} end)) as $want
     | {top: [$want | to_entries[] | select($r[.key] != .value)

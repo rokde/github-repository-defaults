@@ -71,7 +71,8 @@ Ruleset `protected-main` auf dem Default-Branch, aktiv:
 - Einheitliche Namen: `ci.yml`, `dependabot-auto-merge.yml`, `changelog.yml`.
 - `ci.yml` braucht einen abschließenden Job `tests-passed`, der von allen Test-Jobs abhängt.
 - Alle Actions sind per Commit-SHA gepinnt, mit Versionskommentar.
-- Migration zu `ci.yml` automatisch nur im einfachen Fall (genau eine Test-Datei). Alles andere melden `check` und `apply` nur.
+- Migration zu `ci.yml` automatisch nur im einfachen Fall (genau eine Test-Datei). Alles andere melden `check` und `apply` nur. Ein Repo ganz ohne Test-Workflow ergibt die Info „manual: no tests“, keine Abweichung.
+- Die Aufrufer von `changelog.yml` und `dependabot-auto-merge.yml` zeigen auf das neueste Release dieses Repos (SHA mit dem Tag als Versionskommentar), nicht auf `main`. Commits auf `main` ändern deshalb keine Aufrufer. Ein neues Release hebt Dependabot in den Repos an; `apply` schreibt dieselbe Version. Ohne Release bricht `apply` die Dateien mit „cannot resolve defaults sha“ ab. Zum Testen lässt sich die Version mit `DEFAULTS_SHA` (und optional `DEFAULTS_TAG`) festlegen.
 
 ### 6. Dependabot-Auto-Merge
 
@@ -95,7 +96,7 @@ Pro Account eine `FUNDING.yml` im `.github`-Repo des Accounts. Identische repo-e
 
 ### 11. Free-Grenzen bei privaten Repos
 
-Rulesets und Secret Scanning gibt es auf Free für private Repos nicht. Das Tool meldet „übersprungen (Free)“ und macht weiter. Alles andere gilt auch für private Repos.
+Rulesets, Secret Scanning und Auto-Merge gibt es auf Free für private Repos nicht. `allow_auto_merge` wird dort nicht geprüft. Das Tool meldet „übersprungen (Free)“ und macht weiter. Alles andere gilt auch für private Repos.
 
 ## Reihenfolge in `apply`
 

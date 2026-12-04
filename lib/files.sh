@@ -48,25 +48,37 @@ _files_tmp() {
   printf '%s/w\n' "$base"
 }
 
-# _files_defaults_sha: $DEFAULTS_SHA, else main of the defaults repo.
-_files_defaults_sha() {
+# _files_defaults_pin: prints "<sha> <tag>" for the callers. $DEFAULTS_SHA (with the
+# optional $DEFAULTS_TAG), else the latest release of the defaults repo. Pinning a release
+# instead of main keeps commits on main from changing every caller; Dependabot bumps the
+# pin when a new release is published (the tag is the version comment it reads).
+_files_defaults_pin() {
+  local tag sha
   if [ -n "${DEFAULTS_SHA:-}" ]; then
-    printf '%s\n' "$DEFAULTS_SHA"
-  else
-    resolve_sha rokde/github-repository-defaults main
+    printf '%s %s\n' "$DEFAULTS_SHA" "${DEFAULTS_TAG:-}"
+    return 0
   fi
+  tag="$(api repos/rokde/github-repository-defaults/releases/latest </dev/null | jq -r '.tag_name // empty' 2>/dev/null)"
+  [ -n "$tag" ] || return 1
+  sha="$(resolve_sha rokde/github-repository-defaults "$tag")" || return 1
+  printf '%s %s\n' "$sha" "$tag"
 }
 
-# _files_caller <template> <dest> <sha>: copy a caller workflow, filling the sha.
+# _files_caller <template> <dest> <sha> [tag]: copy a caller workflow, filling the sha and
+# the tag as version comment (no comment without a tag).
 _files_caller() {
   mkdir -p "$(dirname "$2")"
-  sed "s/{{DEFAULTS_SHA}}/$3/g" "$1" >"$2"
+  if [ -n "${4:-}" ]; then
+    sed -e "s/{{DEFAULTS_SHA}}/$3/g" -e "s/{{DEFAULTS_TAG}}/$4/g" "$1" >"$2"
+  else
+    sed -e "s/{{DEFAULTS_SHA}}/$3/g" -e "s/ # {{DEFAULTS_TAG}}//g" "$1" >"$2"
+  fi
 }
 
 # files_stage <repo> <workdir>: clone and rewrite the standard files (no commit).
 # Skipped repos leave workdir without a .git.
 files_stage() {
-  local repo="$1" dir="$2" wf plan sha owner tpl f tree rc
+  local repo="$1" dir="$2" wf plan pin sha tag owner tpl f tree rc
   if _files_skip "$repo"; then return 0; fi
   _files_clone "$repo" "$dir"
   rc=$?
@@ -77,10 +89,13 @@ files_stage() {
     info "$repo" files "empty: files skipped"
     return 0
   fi
-  if ! sha="$(_files_defaults_sha)" || [ -z "$sha" ]; then
+  if ! pin="$(_files_defaults_pin)" || [ -z "${pin%% *}" ]; then
     report "$repo" files "cannot resolve defaults sha"
+    rm -rf "$dir"
     return 1
   fi
+  sha="${pin%% *}"
+  tag="${pin#* }"
   wf="$dir/.github/workflows"
 
   # dependabot.yml
@@ -109,6 +124,7 @@ files_stage() {
         report "$repo" ci "manual: migration failed"
       fi
       ;;
+    "manual no tests") info "$repo" ci "manual: no tests" ;;
     manual*) report "$repo" ci "manual: ${plan#manual }" ;;
   esac
 
@@ -119,12 +135,12 @@ files_stage() {
   rm -f "$wf/update-changelog.yml"
   if [ "$(ci_plan "$wf")" = ok ]; then
     rm -f "$wf/dependabot-auto-merge.yml"
-    _files_caller "$DEFAULTS_ROOT/templates/workflows/dependabot-auto-merge.yml" "$wf/dependabot-auto-merge.yml" "$sha"
+    _files_caller "$DEFAULTS_ROOT/templates/workflows/dependabot-auto-merge.yml" "$wf/dependabot-auto-merge.yml" "$sha" "$tag"
   elif [ -f "$wf/dependabot-auto-merge.yml" ]; then
     rm -f "$wf/dependabot-auto-merge.yml"
     report "$repo" files "dependabot-auto-merge.yml removed: no ci.yml with tests-passed"
   fi
-  _files_caller "$DEFAULTS_ROOT/templates/workflows/changelog.yml" "$wf/changelog.yml" "$sha"
+  _files_caller "$DEFAULTS_ROOT/templates/workflows/changelog.yml" "$wf/changelog.yml" "$sha" "$tag"
   if _in_config_list workflow_release "$repo"; then
     report "$repo" changelog "release created by a workflow: call changelog.yml from the release workflow by hand"
   fi

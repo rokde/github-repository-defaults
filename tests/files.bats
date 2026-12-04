@@ -44,12 +44,35 @@ changed() { git -C "$W" status --porcelain --no-renames -uall | cut -c4- | sort;
   if grep -rq '{{DEFAULTS_SHA}}' "$W/.github"; then false; fi
 }
 
-@test "DEFAULTS_SHA falls back to resolve_sha on main" {
+@test "without DEFAULTS_SHA the latest release is pinned, its tag as version comment" {
   plain_repo o/plain
   unset DEFAULTS_SHA
-  printf '%s\n' "$SHA_DEF" >"$DEFAULTS_CACHE/sha_rokde_github-repository-defaults_main"
+  fixture api_repos_rokde_github-repository-defaults_releases_latest '{"tag_name":"v1.2.0"}'
+  printf '%s\n' "$SHA_DEF" >"$DEFAULTS_CACHE/sha_rokde_github-repository-defaults_v1.2.0"
   stage o/plain "$W"
-  grep -q "changelog.yml@$SHA_DEF" "$W/.github/workflows/changelog.yml"
+  grep -qx "    uses: rokde/github-repository-defaults/.github/workflows/changelog.yml@$SHA_DEF # v1.2.0" "$W/.github/workflows/changelog.yml"
+  grep -qx "    uses: rokde/github-repository-defaults/.github/workflows/dependabot-auto-merge.yml@$SHA_DEF # v1.2.0" "$W/.github/workflows/dependabot-auto-merge.yml"
+}
+
+@test "without DEFAULTS_SHA and without a release: reported, nothing staged" {
+  plain_repo o/plain
+  unset DEFAULTS_SHA
+  run files_stage o/plain "$W"
+  [[ "$output" == *$'o/plain\tfiles\tcannot resolve defaults sha'* ]] || false
+  [ ! -e "$W/.github/workflows/changelog.yml" ]
+}
+
+@test "DEFAULTS_SHA alone: no version comment and no placeholder left" {
+  plain_repo o/plain
+  stage o/plain "$W"
+  grep -qx "    uses: rokde/github-repository-defaults/.github/workflows/changelog.yml@$SHA_DEF" "$W/.github/workflows/changelog.yml"
+  if grep -rq '{{DEFAULTS_' "$W/.github"; then false; fi
+}
+
+@test "DEFAULTS_SHA with DEFAULTS_TAG: tag as version comment" {
+  plain_repo o/plain
+  DEFAULTS_TAG=v9.9.9 stage o/plain "$W"
+  grep -q "changelog.yml@$SHA_DEF # v9.9.9\$" "$W/.github/workflows/changelog.yml"
 }
 
 @test "auto-merge caller only when ci.yml with tests-passed exists after migration" {
@@ -160,13 +183,14 @@ changed() { git -C "$W" status --porcelain --no-renames -uall | cut -c4- | sort;
   [ "$(deviation_count)" -ge 5 ]
 }
 
-@test "files_check reports manual ci cases" {
+@test "files_check: no tests is an info line, not a deviation" {
   src="$BATS_TEST_TMPDIR/src_m"
   mkdir -p "$src"
   printf 'x\n' >"$src/README.md"
   mkbare o/m "$src"; repo_fx o/m
   run files_check o/m
-  [[ "$output" == *$'o/m\tci\tmanual: no tests'* ]]
+  [[ "$output" == *$'o/m\tci\tmanual: no tests'* ]] || false
+  ! grep -q $'\tci\t' "$DEFAULTS_CACHE/deviations"
 }
 
 @test "clone failure is reported as a deviation" {
