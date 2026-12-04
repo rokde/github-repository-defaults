@@ -1,0 +1,94 @@
+#!/usr/bin/env bats
+load test_helper
+
+setup() {
+  setup_env
+  # shellcheck source=/dev/null
+  . "$REPO_ROOT/lib/common.sh"
+  # shellcheck source=/dev/null
+  . "$REPO_ROOT/lib/pinning.sh"
+  cd "$REPO_ROOT"
+  FILES="$(ls .github/workflows/*.yml templates/workflows/*.yml)"
+}
+
+@test "every uses: is pinned to a SHA (except the DEFAULTS_SHA placeholder)" {
+  local f bad=""
+  for f in $FILES; do
+    bad="$bad$(unpinned_refs "$f" | grep -v '@{{DEFAULTS_SHA}}$' || true)"
+  done
+  [ -z "$bad" ] || { echo "unpinned: $bad"; false; }
+}
+
+@test "pinned uses: carry a version comment" {
+  local f
+  for f in $FILES; do
+    ! grep -E 'uses: [^ ]+@[0-9a-f]{40}$' "$f"
+  done
+}
+
+@test "all workflow files and FUNDING files parse with yq" {
+  local f
+  for f in $FILES templates/FUNDING.yml templates/FUNDING.clonio-dev.yml; do
+    yq '.' "$f" >/dev/null
+  done
+}
+
+@test "callers reference the reusable workflow of the same name at the placeholder" {
+  local n
+  for n in dependabot-auto-merge changelog; do
+    [ -f ".github/workflows/$n.yml" ]
+    run yq '.jobs[].uses' "templates/workflows/$n.yml"
+    [ "$output" = "rokde/github-repository-defaults/.github/workflows/$n.yml@{{DEFAULTS_SHA}}" ]
+  done
+}
+
+@test "auto-merge caller: pull_request_target, dependabot only, write permissions" {
+  local f=templates/workflows/dependabot-auto-merge.yml
+  [ "$(yq '.on | keys | .[]' $f)" = pull_request_target ]
+  [ "$(yq '.jobs[].if' $f)" = "github.actor == 'dependabot[bot]'" ]
+  [ "$(yq '.jobs[].permissions.contents' $f)" = write ]
+  [ "$(yq '.jobs[].permissions."pull-requests"' $f)" = write ]
+}
+
+@test "changelog caller: release published, tag, contents read, app key secret" {
+  local f=templates/workflows/changelog.yml
+  [ "$(yq '.on.release.types[]' $f)" = published ]
+  [ "$(yq '.jobs[].with.tag' $f)" = '${{ github.event.release.tag_name }}' ]
+  [ "$(yq '.jobs[].permissions.contents' $f)" = read ]
+  [ "$(yq '.jobs[].secrets."app-private-key"' $f)" = '${{ secrets.DEFAULTS_APP_PRIVATE_KEY }}' ]
+}
+
+@test "reusable workflows are workflow_call with minimal permissions" {
+  [ "$(yq '.on.workflow_call.inputs.tag.required' .github/workflows/changelog.yml)" = true ]
+  [ "$(yq '.on.workflow_call.secrets."app-private-key".required' .github/workflows/changelog.yml)" = true ]
+  [ "$(yq '.permissions.contents' .github/workflows/changelog.yml)" = read ]
+  [ "$(yq '.permissions.contents' .github/workflows/dependabot-auto-merge.yml)" = write ]
+  [ "$(yq '.permissions."pull-requests"' .github/workflows/dependabot-auto-merge.yml)" = write ]
+}
+
+@test "no run: block interpolates inputs or event data" {
+  local f
+  for f in $FILES; do
+    run yq '.. | select(has("run")) | .run' "$f"
+    ! printf '%s' "$output" | grep -E '\$\{\{ *(inputs\.|github\.event\.)'
+  done
+}
+
+@test "ci.yml has bats, shellcheck and the tests-passed job" {
+  local f=.github/workflows/ci.yml
+  [ "$(yq '.jobs."tests-passed".if' $f)" = 'always()' ]
+  [ "$(yq '.jobs."tests-passed".needs | sort | join(",")' $f)" = "bats,shellcheck" ]
+  grep -q 'bats tests/' $f
+  grep -q 'shellcheck' $f
+  # shellcheck disable=SC2016
+  run yq '.jobs."tests-passed".steps[0].run' $f
+  [ "$output" = '[[ "${{ !contains(needs.*.result, '"'failure'"') && !contains(needs.*.result, '"'cancelled'"') && !contains(needs.*.result, '"'skipped'"') }}" == "true" ]]' ]
+}
+
+@test "FUNDING files have exactly the global content" {
+  [ "$(cat templates/FUNDING.yml)" = 'custom: "https://www.paypal.me/rok"
+buy_me_a_coffee: robertkummer' ]
+  [ "$(cat templates/FUNDING.clonio-dev.yml)" = 'github: clonio-dev
+custom: "https://www.paypal.me/rok"
+buy_me_a_coffee: robertkummer' ]
+}

@@ -1,0 +1,12 @@
+name: Dependabot auto-merge
+
+on:
+  pull_request_target:
+
+jobs:
+  auto-merge:
+    if: github.actor == 'dependabot[bot]'
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: rokde/github-repository-defaults/.github/workflows/dependabot-auto-merge.yml@{{DEFAULTS_SHA}}

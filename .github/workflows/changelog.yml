@@ -1,0 +1,65 @@
+name: Changelog
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag to add to the changelog
+        type: string
+        required: true
+    secrets:
+      app-private-key:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  changelog:
+    runs-on: ubuntu-latest
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.DEFAULTS_APP_ID }}
+          private-key: ${{ secrets.app-private-key }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          token: ${{ steps.app.outputs.token }}
+      - id: notes
+        name: Read release notes
+        env:
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          delim="EOF_$(openssl rand -hex 16)"
+          {
+            echo "body<<$delim"
+            gh release view "$TAG" --json body --jq .body
+            echo "$delim"
+          } >>"$GITHUB_OUTPUT"
+      - uses: stefanzweifel/changelog-updater-action@f7c43fed0c8760b25199be6eae5c28fc22830ec6 # v1.13.3
+        with:
+          latest-version: ${{ inputs.tag }}
+          release-notes: ${{ steps.notes.outputs.body }}
+      - name: Open and merge the changelog pull request
+        env:
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          BASE: ${{ github.event.repository.default_branch }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          USER_ID: ${{ steps.app.outputs.user-id }}
+        run: |
+          git config user.name "${APP_SLUG}[bot]"
+          git config user.email "${USER_ID}+${APP_SLUG}[bot]@users.noreply.github.com"
+          git diff --quiet CHANGELOG.md && { echo "No changelog change"; exit 0; }
+          branch="changelog/$TAG"
+          git switch -c "$branch"
+          git add CHANGELOG.md
+          git commit -m "docs: update changelog for $TAG"
+          git push origin "$branch"
+          url="$(gh pr create --base "$BASE" --head "$branch" \
+            --title "docs: update changelog for $TAG" \
+            --body "Automated changelog update for $TAG.")"
+          gh pr merge --auto --squash "$url" || gh pr merge --squash "$url"
