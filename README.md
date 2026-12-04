@@ -33,8 +33,9 @@ bin/defaults apply [owner/repo ...]   # Abweichungen beheben
 
 - Drin: alle aktiven, nicht archivierten Repos von rokde, donePM, clonio-dev, php-script, notizbereich und robert-kummer, dazu die `.github`-Repos. Forks, Templates und Mirrors werden übersprungen.
 - Ausnahme, komplett unberührt: `rokde/coffeechain`.
-- Nur Einstellungen, keine Dateien: `rokde/beacon-core`, `rokde/beacon-dashboard`, `rokde/beacon-recorder` (leere Split-Ziele).
+- Nur Einstellungen, keine Dateien: `robert-kummer/workshop-InstaPoster`, `rokde/notes`, `rokde/jetbrains-ide-settings` (reine Text- bzw. inaktive Repos). `settings_only`-Repos bekommen nur Settings, Ruleset und Secrets, keine Dateien (kein `dependabot.yml`, keine CI-Migration, keine Caller).
 - Beide Listen stehen in `defaults.json`.
+- Klonen und Pushen der Repos laufen über SSH (`git@github.com:<owner>/<repo>.git`), nicht über HTTPS; die GitHub-API-Aufrufe laufen weiter über `gh`.
 
 ## Der Standard in Kurzform
 
@@ -78,7 +79,7 @@ Nur in Repos mit `ci.yml`. Patch- und Minor-Updates von Dependabot werden zum Au
 
 ### 7. Dependabot-Konfiguration
 
-`.github/dependabot.yml` wird aus erkannten Ökosystemen erzeugt: wöchentlich, Label `dependencies`, Cooldown 5 Tage, Gruppen für `github-actions` und `vite`. Repo-spezifische Schlüssel (`ignore`, `registries`, `versioning-strategy`, `target-branch`, `allow`) bleiben erhalten.
+`.github/dependabot.yml` wird aus erkannten Ökosystemen erzeugt: wöchentlich, Label `dependencies`, Cooldown 3 Tage, Gruppen für `github-actions` und `vite`. Repo-spezifische Schlüssel (`ignore`, `registries`, `versioning-strategy`, `target-branch`, `allow`) bleiben erhalten.
 
 ### 8. Changelog
 

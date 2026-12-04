@@ -6,6 +6,9 @@ FX="$BATS_TEST_DIRNAME/fixtures/dependabot"
 
 setup() {
   setup_env
+  # goldens are written for a 5 day cooldown, whatever the real default is
+  export DEFAULTS_CONFIG="$BATS_TEST_TMPDIR/defaults.json"
+  jq '.dependabot.cooldown_default_days = 5' "$REPO_ROOT/defaults.json" >"$DEFAULTS_CONFIG"
   # shellcheck source=/dev/null
   . "$REPO_ROOT/lib/common.sh"
   # shellcheck source=/dev/null

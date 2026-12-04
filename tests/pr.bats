@@ -5,6 +5,8 @@ bats_require_minimum_version 1.5.0
 
 setup() {
   setup_env
+  export DEFAULTS_CONFIG="$BATS_TEST_TMPDIR/defaults.json"
+  jq '.settings_only = ["rokde/beacon-core"]' "$REPO_ROOT/defaults.json" >"$DEFAULTS_CONFIG"
   for f in common repos dependabot pinning ci ruleset files pr; do
     # shellcheck source=/dev/null
     . "$REPO_ROOT/lib/$f.sh"

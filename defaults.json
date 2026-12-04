@@ -11,9 +11,9 @@
     "rokde/coffeechain"
   ],
   "settings_only": [
-    "rokde/beacon-core",
-    "rokde/beacon-dashboard",
-    "rokde/beacon-recorder"
+    "robert-kummer/workshop-InstaPoster",
+    "rokde/notes",
+    "rokde/jetbrains-ide-settings"
   ],
   "merge": {
     "allow_squash_merge": true,
@@ -54,7 +54,7 @@
     "labels": [
       "dependencies"
     ],
-    "cooldown_default_days": 5,
+    "cooldown_default_days": 3,
     "groups": {
       "github-actions": {
         "patterns": [
