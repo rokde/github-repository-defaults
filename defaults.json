@@ -93,8 +93,8 @@
     "title": "chore: apply repository defaults"
   },
   "app": {
-    "id": null,
-    "slug": null
+    "id": 6056683,
+    "slug": "repository-defaults-rokde"
   },
   "workflow_release": [
     "donePM/donepm",
