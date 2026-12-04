@@ -1,0 +1,7 @@
+name: PHPStan
+on: [push]
+jobs:
+  phpstan:
+    runs-on: ubuntu-latest
+    steps:
+      - run: vendor/bin/phpstan
