@@ -185,3 +185,16 @@ changed() { git -C "$W" status --porcelain --no-renames -uall | cut -c4- | sort;
   [ "$(gh_calls | wc -l | tr -d ' ')" -eq 1 ]
   [ ! -e "$W/.git" ]
 }
+
+@test "tests.yml that already has tests-passed: renamed to ci.yml, auto-merge caller written" {
+  src="$BATS_TEST_TMPDIR/src_tp"
+  mkdir -p "$src/.github/workflows"
+  cp "$REPO_ROOT/tests/fixtures/ci/ci-migrated.yml" "$src/.github/workflows/tests.yml"
+  mkbare o/tp "$src"; repo_fx o/tp
+  run files_stage o/tp "$W"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *manual* ]] || false
+  [ -f "$W/.github/workflows/ci.yml" ]
+  [ ! -e "$W/.github/workflows/tests.yml" ]
+  [ -f "$W/.github/workflows/dependabot-auto-merge.yml" ]
+}

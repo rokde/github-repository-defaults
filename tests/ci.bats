@@ -84,7 +84,8 @@ stage() {
   stage ci-plain.yml ci.yml
   ci_migrate "$WF" ci.yml
   before="$(cat "$WF/ci.yml")"
-  run ! ci_migrate "$WF" ci.yml
+  run ci_migrate "$WF" ci.yml
+  [ "$status" -eq 0 ]
   [ "$(cat "$WF/ci.yml")" = "$before" ]
   [ "$(yq '[.jobs | keys | .[] | select(. == "tests-passed")] | length' "$WF/ci.yml")" = "1" ]
 }
@@ -100,4 +101,16 @@ stage() {
 @test "missing file: non-zero" {
   run ! ci_migrate "$WF" tests.yml
   [ ! -e "$WF/ci.yml" ]
+}
+
+@test "tests.yml that already has tests-passed is only renamed to ci.yml" {
+  stage ci-migrated.yml tests.yml
+  before="$(cat "$WF/tests.yml")"
+  run ci_plan "$WF"
+  [ "$output" = "migrate tests.yml" ]
+  run ci_migrate "$WF" tests.yml
+  [ "$status" -eq 0 ]
+  [ ! -e "$WF/tests.yml" ]
+  [ "$(cat "$WF/ci.yml")" = "$before" ]
+  git -C "$WF" status --porcelain | grep -q '^R'
 }

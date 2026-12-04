@@ -35,8 +35,9 @@ ci_plan() {
 }
 
 # ci_migrate <workflows-dir> <file>: rename <file> to ci.yml (git mv) and append the
-# tests-passed job. Fails without touching anything when the job already exists or the
-# YAML is unusable.
+# tests-passed job. When <file> already has a tests-passed job it is only renamed (content
+# unchanged; nothing to do for ci.yml). Fails without touching anything when the YAML is
+# unusable.
 ci_migrate() {
   local dir="$1" file="$2" src tmp needs run
   src="$dir/$file"
@@ -49,8 +50,12 @@ ci_migrate() {
     return 1
   fi
   if _ci_has_job "$src" tests-passed; then
-    _ci_err "tests-passed job already exists in $file"
-    return 1
+    [ "$file" = ci.yml ] && return 0
+    if ! git -C "$dir" mv "$file" ci.yml >/dev/null 2>&1; then
+      _ci_err "git mv $file ci.yml failed"
+      return 1
+    fi
+    return 0
   fi
   needs="$(yq -o=json '.jobs | keys' "$src" 2>/dev/null | jq -c 'map(select(. != "tests-passed"))')" || needs=""
   if [ -z "$needs" ] || [ "$needs" = "[]" ]; then
