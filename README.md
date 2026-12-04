@@ -75,7 +75,7 @@ Ruleset `protected-main` auf dem Default-Branch, aktiv:
 
 ### 6. Dependabot-Auto-Merge
 
-Nur in Repos mit `ci.yml`. Patch- und Minor-Updates von Dependabot werden zum Auto-Merge (Squash) vorgemerkt, Major bleibt manuell. Gemergt wird erst bei grünem `tests-passed`.
+Nur in Repos mit `ci.yml`. Patch- und Minor-Updates von Dependabot werden zum Auto-Merge (Squash) vorgemerkt, Major bleibt manuell. Gemergt wird erst bei grünem `tests-passed`. Der Aufrufer läuft auf `pull_request`, nicht auf `pull_request_target`: Das blockiert GitHub in öffentlichen Repos standardmäßig.
 
 ### 7. Dependabot-Konfiguration
 

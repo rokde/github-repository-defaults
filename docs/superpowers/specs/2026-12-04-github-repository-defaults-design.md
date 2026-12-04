@@ -121,7 +121,7 @@ Einheitliche Dateinamen in `.github/workflows/`:
 ### 6. Dependabot-Auto-Merge
 
 - Nur in Repos **mit** `ci.yml` (also mit Tests). Ohne Tests: kein Auto-Merge-Workflow, Dependabot-PRs bleiben offen.
-- Auslöser: `pull_request_target`, nur für den Actor `dependabot[bot]`.
+- Auslöser: `pull_request` (nicht `pull_request_target`, das GitHub in öffentlichen Repos seit 2.12.2026 standardmäßig blockiert), nur für PRs von `dependabot[bot]`.
 - Mit `dependabot/fetch-metadata` werden semver-patch und semver-minor erkannt und per `gh pr merge --auto --squash` zum Merge vorgemerkt. Major bleibt manuell.
 - GitHub mergt erst, wenn `tests-passed` grün ist. Das garantiert das Ruleset.
 

@@ -43,10 +43,10 @@ setup() {
   done
 }
 
-@test "auto-merge caller: pull_request_target, dependabot only, write permissions" {
+@test "auto-merge caller: pull_request (not _target), dependabot PRs only, write permissions" {
   local f=templates/workflows/dependabot-auto-merge.yml
-  [ "$(yq '.on | keys | .[]' $f)" = pull_request_target ]
-  [ "$(yq '.jobs[].if' $f)" = "github.actor == 'dependabot[bot]'" ]
+  [ "$(yq '.on | keys | .[]' $f)" = pull_request ]
+  [ "$(yq '.jobs[].if' $f)" = "github.event.pull_request.user.login == 'dependabot[bot]'" ]
   [ "$(yq '.jobs[].permissions.contents' $f)" = write ]
   [ "$(yq '.jobs[].permissions."pull-requests"' $f)" = write ]
 }
