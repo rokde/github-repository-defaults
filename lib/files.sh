@@ -95,7 +95,7 @@ files_stage() {
 
   # pin every workflow
   for f in "$wf"/*.yml "$wf"/*.yaml; do
-    [ -f "$f" ] && { pin_workflow "$f" || true; }
+    [ -f "$f" ] && { pin_workflow "$f" || report "$repo" actions "cannot pin ${f##*/}"; }
   done
 
   # ci migration
@@ -110,6 +110,9 @@ files_stage() {
   if [ "$(ci_plan "$wf")" = ok ]; then
     rm -f "$wf/dependabot-auto-merge.yml"
     _files_caller "$DEFAULTS_ROOT/templates/workflows/dependabot-auto-merge.yml" "$wf/dependabot-auto-merge.yml" "$sha"
+  elif [ -f "$wf/dependabot-auto-merge.yml" ]; then
+    rm -f "$wf/dependabot-auto-merge.yml"
+    report "$repo" files "dependabot-auto-merge.yml removed: no ci.yml with tests-passed"
   fi
   _files_caller "$DEFAULTS_ROOT/templates/workflows/changelog.yml" "$wf/changelog.yml" "$sha"
   if _in_config_list workflow_release "$repo"; then
@@ -121,8 +124,11 @@ files_stage() {
   tpl="$DEFAULTS_ROOT/templates/FUNDING.$owner.yml"
   [ -f "$tpl" ] || tpl="$DEFAULTS_ROOT/templates/FUNDING.yml"
   for f in "$dir/.github/FUNDING.yml" "$dir/FUNDING.yml"; do
-    if [ -f "$f" ] && cmp -s "$f" "$tpl"; then
+    [ -f "$f" ] || continue
+    if cmp -s "$f" "$tpl"; then
       rm -f "$f"
+    else
+      report "$repo" funding "FUNDING.yml differs from owner template, not removed"
     fi
   done
   return 0

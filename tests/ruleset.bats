@@ -12,7 +12,7 @@ setup() {
   . "$REPO_ROOT/lib/ruleset.sh"
   common_setup
   fixture api_repos_rokde_a '{"full_name":"rokde/a","private":false,"default_branch":"main"}'
-  fixture api_repos_rokde_a_rulesets '[]'
+  fixture api_repos_rokde_a_rulesets_includes_parents_false '[]'
   fixture api_repos_rokde_a_branches_main_protection '{"message":"Branch not protected"}' 404
 }
 
@@ -34,7 +34,7 @@ server_ruleset() {
 
 # existing [jq-overrides]: fixtures for an existing protected-main (id 7) that matches.
 existing() {
-  fixture api_repos_rokde_a_rulesets '[{"id":7,"name":"protected-main","target":"branch","enforcement":"active"}]'
+  fixture api_repos_rokde_a_rulesets_includes_parents_false '[{"id":7,"name":"protected-main","target":"branch","enforcement":"active"}]'
   fixture api_repos_rokde_a_rulesets_7 "$(server_ruleset "${1:-.}")"
 }
 
@@ -104,7 +104,7 @@ existing() {
 }
 
 @test "foreign ruleset: reported on check and apply, never deleted" {
-  fixture api_repos_rokde_a_rulesets '[{"id":9,"name":"Secure main","target":"branch","enforcement":"active"}]'
+  fixture api_repos_rokde_a_rulesets_includes_parents_false '[{"id":9,"name":"Secure main","target":"branch","enforcement":"active"}]'
   run ruleset_check rokde/a
   [[ "$output" == *$'rokde/a\truleset\truleset Secure main exists, delete manually'* ]]
   run ruleset_apply rokde/a
@@ -156,7 +156,7 @@ existing() {
 }
 
 @test "listing failure is reported for the repo" {
-  fixture api_repos_rokde_a_rulesets '{"message":"Forbidden"}' 403
+  fixture api_repos_rokde_a_rulesets_includes_parents_false '{"message":"Forbidden"}' 403
   run ruleset_check rokde/a
   [ "$output" = $'rokde/a\truleset\tcannot list rulesets (HTTP 403)' ]
   run ruleset_apply rokde/a

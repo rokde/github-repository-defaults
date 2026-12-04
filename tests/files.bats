@@ -88,6 +88,28 @@ changed() { git -C "$W" status --porcelain --no-renames -uall | cut -c4- | sort;
   mkbare o/f2 "$src"; repo_fx o/f2
   stage o/f2 "$BATS_TEST_TMPDIR/work2"
   [ -f "$BATS_TEST_TMPDIR/work2/.github/FUNDING.yml" ]
+  [[ "$output" == *$'o/f2\tfunding\tFUNDING.yml differs from owner template, not removed'* ]]
+}
+
+@test "dependabot-auto-merge.yml without ci.yml tests-passed is removed and reported" {
+  src="$BATS_TEST_TMPDIR/src_noci2"
+  mkdir -p "$src/.github/workflows"
+  cp "$REPO_ROOT/tests/fixtures/ci/phpstan.yml" "$src/.github/workflows/phpstan.yml"
+  cp "$REPO_ROOT/tests/fixtures/ci/tests.yml" "$src/.github/workflows/tests.yml"
+  printf 'name: own\n' >"$src/.github/workflows/dependabot-auto-merge.yml"
+  mkbare o/noci2 "$src"; repo_fx o/noci2
+  stage o/noci2 "$W"
+  [ ! -e "$W/.github/workflows/dependabot-auto-merge.yml" ]
+  [[ "$output" == *$'o/noci2\tfiles\tdependabot-auto-merge.yml removed: no ci.yml with tests-passed'* ]]
+}
+
+@test "an unresolvable action ref is reported, not hidden" {
+  src="$BATS_TEST_TMPDIR/src_pin"
+  mkdir -p "$src/.github/workflows"
+  printf 'jobs:\n  a:\n    steps:\n      - uses: zzz/unknown@v9\n' >"$src/.github/workflows/x.yml"
+  mkbare o/pin "$src"; repo_fx o/pin
+  stage o/pin "$W"
+  [[ "$output" == *$'o/pin\tactions\tcannot pin x.yml'* ]]
 }
 
 @test "owner FUNDING template wins over the default" {

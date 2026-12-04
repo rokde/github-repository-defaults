@@ -71,7 +71,7 @@ _ruleset_state() {
   local repo="$1" list detail name
   RS_ID=""; RS_SAME=0; RS_FOREIGN=""
   name="$(config .ruleset.name)"
-  api "repos/$repo/rulesets" </dev/null >"$DEFAULTS_CACHE/rulesets.json"
+  api "repos/$repo/rulesets?includes_parents=false" </dev/null >"$DEFAULTS_CACHE/rulesets.json"
   list="$(cat "$DEFAULTS_CACHE/rulesets.json")"
   if [ "$API_STATUS" != 200 ] || ! printf '%s' "$list" | jq -e 'type == "array"' >/dev/null 2>&1; then
     report "$repo" ruleset "cannot list rulesets (HTTP $API_STATUS)"

@@ -125,6 +125,7 @@ gated_repo() { # <workflow-content-file>
   [[ "$output" == *$'o/plain\tactions\tsha_pinning_required: off (want on)'* ]]
   no_call PUT
   run gated_apply o/plain
+  [ -z "$output" ]
   gh_calls | grep -q 'PUT repos/o/plain/actions/permissions --input -'
   gh_bodies | grep -v "^---$" | jq -e -s 'any(.[]; . == {"enabled":true,"allowed_actions":"all","sha_pinning_required":true})' >/dev/null
 }

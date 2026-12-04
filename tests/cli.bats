@@ -47,7 +47,7 @@ api_fx() {
   fixture "${p}_vulnerability-alerts" '' 204
   fixture "${p}_automated-security-fixes" '{"enabled":true}'
   fixture "${p}_actions_permissions" '{"enabled":true,"allowed_actions":"all","sha_pinning_required":true}'
-  fixture "${p}_rulesets" '[{"id":7,"name":"protected-main"}]'
+  fixture "${p}_rulesets_includes_parents_false" '[{"id":7,"name":"protected-main"}]'
   fixture "${p}_rulesets_7" "$(ruleset_desired_json 0)"
   fixture "${p}_branches_main_protection" '{"message":"Branch not protected"}' 404
 }
@@ -129,7 +129,7 @@ pr_repo() {
   printf '{}\n' >"$src/composer.json"
   mkbare o/pr "$src"
   api_fx pr
-  fixture api_repos_o_pr_rulesets '[]'
+  fixture api_repos_o_pr_rulesets_includes_parents_false '[]'
   fixture api_repos_o_pr_pulls_head_o_chore_repository-defaults_state_open '[]'
   fixture api_-X_POST_repos_o_pr_pulls_--input_- '{"number":7}'
 }
@@ -152,7 +152,7 @@ pr_repo() {
 @test "apply: without ci the ruleset has no required check" {
   bare_plain ok
   api_fx ok
-  fixture api_repos_o_ok_rulesets '[]'
+  fixture api_repos_o_ok_rulesets_includes_parents_false '[]'
   run "$CLI" apply o/ok
   [ "$status" -eq 0 ]
   gh_calls | grep -q 'POST repos/o/ok/rulesets --input -'
@@ -186,7 +186,7 @@ compliant_ci_repo() {
     git -C "$2/w0" push -q origin HEAD:main
   ' _ "$REPO_ROOT" "$BATS_TEST_TMPDIR"
   [ "$status" -eq 0 ]
-  fixture api_repos_o_pr_rulesets '[{"id":7,"name":"protected-main"}]'
+  fixture api_repos_o_pr_rulesets_includes_parents_false '[{"id":7,"name":"protected-main"}]'
   fixture api_repos_o_pr_rulesets_7 "$(ruleset_desired_json 1)"
   : >"$FAKE_GH_LOG"
 }
@@ -252,7 +252,7 @@ compliant_ci_repo() {
   fixture api_repos_o_ok_actions_variables_DEFAULTS_APP_ID '{}' 404
   fixture secret_set_DEFAULTS_APP_PRIVATE_KEY_--repo_o_ok '{}'
   fixture variable_set_DEFAULTS_APP_ID_--repo_o_ok_--body_4242 '{}'
-  fixture api_repos_o_ok_rulesets '[]'
+  fixture api_repos_o_ok_rulesets_includes_parents_false '[]'
   run "$CLI" apply o/ok
   # exit status also carries unrelated files/ci deviations of this fixture repo
   [ "$status" -eq 1 ]

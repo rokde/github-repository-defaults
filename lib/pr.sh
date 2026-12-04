@@ -101,9 +101,9 @@ _gated() {
       if [ "$mode" = check ]; then
         report "$repo" actions "sha_pinning_required: off (want on)"
       else
-        jq -nc --arg a "$(config .actions.allowed_actions)" \
-          '{enabled: true, allowed_actions: $a, sha_pinning_required: true}' |
-          api -X PUT "repos/$repo/actions/permissions" --input - >/dev/null
+        api -X PUT "repos/$repo/actions/permissions" --input - \
+          <<<"$(jq -nc --arg a "$(config .actions.allowed_actions)" \
+            '{enabled: true, allowed_actions: $a, sha_pinning_required: true}')" >/dev/null
         case "$API_STATUS" in
           2??) ;;
           *) report "$repo" actions "sha_pinning_required: PUT failed (HTTP $API_STATUS)" ;;
