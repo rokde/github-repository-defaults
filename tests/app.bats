@@ -103,3 +103,52 @@ b64d() { # base64url decode
   [ "$status" -eq 0 ]
   [ -z "$output" ]
 }
+
+@test "app_create: &state and #fragment are stripped from the code" {
+  fixture api_-X_POST_app-manifests_abc123_conversions '{"id":1,"slug":"s","pem":"PEM"}'
+  run app_create <<<"https://github.com/rokde/x?code=abc123&state=x#frag"
+  [ "$status" -eq 0 ]
+  gh_calls | grep -q 'app-manifests/abc123/conversions'
+}
+
+@test "app_create: invalid code is rejected without an API call" {
+  run app_create <<<"../../evil?x"
+  [ "$status" -eq 1 ]
+  [ -z "$(gh_calls)" ]
+  [ ! -e "$DEFAULTS_APP_KEY_FILE" ]
+}
+
+@test "app_create: key directory is 700, even when it already exists" {
+  mkdir -p "$(dirname "$DEFAULTS_APP_KEY_FILE")"
+  chmod 755 "$(dirname "$DEFAULTS_APP_KEY_FILE")"
+  fixture api_-X_POST_app-manifests_zzz9_conversions '{"id":1,"slug":"s","pem":"PEM"}'
+  run app_create <<<"zzz9"
+  [ "$status" -eq 0 ]
+  [ "$(ls -ld "$(dirname "$DEFAULTS_APP_KEY_FILE")" | cut -c1-10)" = "drwx------" ]
+}
+
+@test "app_create --force overwrites key and config" {
+  jq '.app = {id: 7, slug: "old"}' "$DEFAULTS_CONFIG" >"$DEFAULTS_CONFIG.t" && mv "$DEFAULTS_CONFIG.t" "$DEFAULTS_CONFIG"
+  mkdir -p "$(dirname "$DEFAULTS_APP_KEY_FILE")"
+  printf 'OLDKEY\n' >"$DEFAULTS_APP_KEY_FILE"
+  chmod 644 "$DEFAULTS_APP_KEY_FILE"
+  fixture api_-X_POST_app-manifests_zzz9_conversions '{"id":55,"slug":"new","pem":"NEWKEY"}'
+  run app_create --force <<<"zzz9"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$DEFAULTS_APP_KEY_FILE")" = NEWKEY ]
+  [ "$(ls -l "$DEFAULTS_APP_KEY_FILE" | cut -c1-10)" = "-rw-------" ]
+  [ "$(jq -r .app.id "$DEFAULTS_CONFIG")" = 55 ]
+  [ "$(jq -r .app.slug "$DEFAULTS_CONFIG")" = new ]
+  [ -z "$(ls "$(dirname "$DEFAULTS_APP_KEY_FILE")" | grep -v '^app.pem$')" ]
+}
+
+@test "app_create: failed config write keeps the old key" {
+  jq '.app = {id: 7, slug: "old"}' "$DEFAULTS_CONFIG" >"$DEFAULTS_CONFIG.t" && mv "$DEFAULTS_CONFIG.t" "$DEFAULTS_CONFIG"
+  mkdir -p "$(dirname "$DEFAULTS_APP_KEY_FILE")"
+  printf 'OLDKEY\n' >"$DEFAULTS_APP_KEY_FILE"
+  fixture api_-X_POST_app-manifests_zzz9_conversions '{"id":55,"slug":"new","pem":"NEWKEY"}'
+  _app_config_write() { return 1; }
+  run app_create --force <<<"zzz9"
+  [ "$status" -eq 1 ]
+  [ "$(cat "$DEFAULTS_APP_KEY_FILE")" = OLDKEY ]
+}

@@ -56,6 +56,10 @@ if [ -n "$input_arg" ]; then
   fi
 fi
 
+case " $* " in
+  *" secret set "*) { cat; printf '\n---\n'; } >>"$log.stdin" ;;
+esac
+
 name="$(printf '%s' "${keep[*]}" | LC_ALL=C sed 's/[^A-Za-z0-9._-]/_/g; s/__*/_/g')"
 if [ "${#name}" -gt 150 ]; then
   name="${name:0:100}-$(printf '%s' "$name" | cksum | cut -d' ' -f1)"

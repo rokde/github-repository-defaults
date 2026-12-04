@@ -61,25 +61,33 @@ repo_secrets_check() {
   _scope_report "$1" "repos/$1"
 }
 
-# repo_secrets_apply <repo>: set the secret and variable when missing.
+# repo_secrets_apply <repo>: set the secret and variable when missing; read errors are reported.
 repo_secrets_apply() {
   local repo="$1"
   _scope_has "repos/$repo" secrets "$SECRET_NAME"
-  if [ "$SCOPE_STATE" = missing ]; then
-    if gh secret set "$SECRET_NAME" --repo "$repo" <"$(app_key_file)" >/dev/null; then
-      info "$repo" secrets "secret $SECRET_NAME set"
-    else
-      report "$repo" secrets "cannot set secret $SECRET_NAME"
-    fi
-  fi
+  case "$SCOPE_STATE" in
+    present) ;;
+    missing)
+      if gh secret set "$SECRET_NAME" --repo "$repo" <"$(app_key_file)" >/dev/null; then
+        info "$repo" secrets "secret $SECRET_NAME set"
+      else
+        report "$repo" secrets "cannot set secret $SECRET_NAME"
+      fi
+      ;;
+    *) report "$repo" secrets "cannot read secret $SECRET_NAME: $SCOPE_STATE" ;;
+  esac
   _scope_has "repos/$repo" variables "$VAR_NAME"
-  if [ "$SCOPE_STATE" = missing ]; then
-    if gh variable set "$VAR_NAME" --repo "$repo" --body "$(config '.app.id')" >/dev/null; then
-      info "$repo" secrets "variable $VAR_NAME set"
-    else
-      report "$repo" secrets "cannot set variable $VAR_NAME"
-    fi
-  fi
+  case "$SCOPE_STATE" in
+    present) ;;
+    missing)
+      if gh variable set "$VAR_NAME" --repo "$repo" --body "$(config '.app.id')" >/dev/null; then
+        info "$repo" secrets "variable $VAR_NAME set"
+      else
+        report "$repo" secrets "cannot set variable $VAR_NAME"
+      fi
+      ;;
+    *) report "$repo" secrets "cannot read variable $VAR_NAME: $SCOPE_STATE" ;;
+  esac
   return 0
 }
 

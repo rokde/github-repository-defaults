@@ -84,6 +84,9 @@ setup() {
   run repo_secrets_apply me/r
   [ "$status" -eq 0 ]
   gh_calls | grep -q 'secret set DEFAULTS_APP_PRIVATE_KEY --repo me/r'
+  # the key travels on stdin, never in argv
+  gh_bodies | grep -q 'BEGIN'
+  if gh_calls | grep -q 'BEGIN'; then false; fi
   gh_calls | grep -q 'variable set DEFAULTS_APP_ID --repo me/r --body 4242'
 }
 
@@ -91,6 +94,16 @@ setup() {
   fixture api_repos_me_r_actions_secrets_DEFAULTS_APP_PRIVATE_KEY '{}'
   fixture api_repos_me_r_actions_variables_DEFAULTS_APP_ID '{}'
   run repo_secrets_apply me/r
+  no_call 'secret set'
+  no_call 'variable set'
+}
+
+@test "repo_secrets_apply: read errors are reported, nothing is set" {
+  fixture api_repos_me_r_actions_secrets_DEFAULTS_APP_PRIVATE_KEY '{}' 403
+  fixture api_repos_me_r_actions_variables_DEFAULTS_APP_ID '{}' 500
+  run repo_secrets_apply me/r
+  printf '%s\n' "$output" | grep -q 'cannot read secret DEFAULTS_APP_PRIVATE_KEY: error (HTTP 403)'
+  printf '%s\n' "$output" | grep -q 'cannot read variable DEFAULTS_APP_ID: error (HTTP 500)'
   no_call 'secret set'
   no_call 'variable set'
 }

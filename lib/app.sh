@@ -76,14 +76,22 @@ app_create() {
   IFS= read -r input || input=""
   rm -f "$html"
   case "$input" in
-    *code=*) code="${input#*code=}"; code="${code%%&*}" ;;
+    *code=*) code="${input#*code=}" ;;
     *) code="$input" ;;
   esac
+  code="${code%%#*}"
+  code="${code%%&*}"
   code="$(printf '%s' "$code" | tr -d '[:space:]')"
-  if [ -z "$code" ]; then
-    printf 'No code given.\n' >&2
-    return 1
-  fi
+  case "$code" in
+    "")
+      printf 'No code given.\n' >&2
+      return 1
+      ;;
+    *[!A-Za-z0-9_-]*)
+      printf 'Invalid code: only letters, digits, - and _ are allowed.\n' >&2
+      return 1
+      ;;
+  esac
   # no $(api ...): a subshell would lose API_STATUS
   api -X POST "app-manifests/$code/conversions" </dev/null >"$DEFAULTS_CACHE/app_resp.json"
   resp="$(cat "$DEFAULTS_CACHE/app_resp.json")"
@@ -102,14 +110,21 @@ app_create() {
     printf 'Unexpected response: id, slug or pem missing.\n' >&2
     return 1
   fi
-  (
-    umask 077
-    mkdir -p "$(dirname "$key")"
-    printf '%s\n' "$pem" >"$key"
-  )
-  chmod 600 "$key"
+  local keydir tmpkey
+  keydir="$(dirname "$key")"
+  (umask 077 && mkdir -p "$keydir") && chmod 700 "$keydir" || return 1
+  tmpkey="$(umask 077 && mktemp "$keydir/.app.pem.XXXXXX")" || return 1
+  if ! printf '%s\n' "$pem" >"$tmpkey" || ! chmod 600 "$tmpkey"; then
+    rm -f "$tmpkey"
+    return 1
+  fi
   # shellcheck disable=SC2016
-  _app_config_write '.app = {id: $id, slug: $slug}' --argjson id "$id" --arg slug "$slug"
+  if ! _app_config_write '.app = {id: $id, slug: $slug}' --argjson id "$id" --arg slug "$slug"; then
+    rm -f "$tmpkey"
+    printf 'Cannot write defaults.json; key not stored.\n' >&2
+    return 1
+  fi
+  mv -f "$tmpkey" "$key" || return 1
   printf 'App %s created. Key stored in %s\n' "$slug" "$key"
   printf 'Install it: https://github.com/apps/%s/installations/new\n' "$slug"
   printf 'Next: bin/defaults owner add <owner>\n'

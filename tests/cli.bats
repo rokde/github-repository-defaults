@@ -254,6 +254,11 @@ compliant_ci_repo() {
   fixture variable_set_DEFAULTS_APP_ID_--repo_o_ok_--body_4242 '{}'
   fixture api_repos_o_ok_rulesets '[]'
   run "$CLI" apply o/ok
+  # exit status also carries unrelated files/ci deviations of this fixture repo
+  [ "$status" -eq 1 ]
+  printf '%s\n' "$output" | grep -q $'o/ok\tsecrets\tsecret DEFAULTS_APP_PRIVATE_KEY set'
+  printf '%s\n' "$output" | grep -q $'o/ok\tsecrets\tvariable DEFAULTS_APP_ID set'
+  if printf '%s\n' "$output" | grep -q 'cannot'; then false; fi
   gh_calls | grep -q 'secret set DEFAULTS_APP_PRIVATE_KEY --repo o/ok'
   gh_calls | grep -q 'variable set DEFAULTS_APP_ID --repo o/ok --body 4242'
 }
@@ -277,4 +282,15 @@ compliant_ci_repo() {
   [ "$status" -eq 2 ]
   run "$CLI" owner
   [ "$status" -eq 2 ]
+}
+
+@test "check: repo arg and no app reports the app line and exits 1" {
+  bare_plain ok
+  api_fx ok
+  jq '.app.id = null' "$DEFAULTS_CONFIG" >"$DEFAULTS_CONFIG.t" && mv "$DEFAULTS_CONFIG.t" "$DEFAULTS_CONFIG"
+  run "$CLI" check o/ok
+  [ "$status" -eq 1 ]
+  [ "$(printf '%s\n' "$output" | grep -c $'\tapp\t')" -eq 1 ]
+  [[ "$output" == *$'-\tapp\tnot created (run bin/defaults app create)'* ]]
+  no_call 'installation'
 }

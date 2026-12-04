@@ -95,13 +95,12 @@ main() {
   shift
   APP_READY=0
   app_ready && APP_READY=1
+  [ "$APP_READY" = 1 ] || report - app "not created (run bin/defaults app create)"
   if [ "$#" -eq 0 ]; then
     if [ "$APP_READY" = 1 ]; then
       for owner in $(config '.owners[]'); do
         owner_check "$owner"
       done
-    else
-      report - app "not created (run bin/defaults app create)"
     fi
     for owner in $(config '.owners[]'); do
       "funding_$mode" "$owner"
