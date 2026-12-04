@@ -1,2 +1,7 @@
 Dockerfile
 docker/app/Dockerfile
+docker/node.Dockerfile
+docker/php.Dockerfile
+deploy/Dockerfile.prod
+misc/Dockerfile.dockerignore
+notes/Dockerfile.md

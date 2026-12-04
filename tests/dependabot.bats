@@ -105,3 +105,7 @@ golden() {
 @test "bun lockfile: bun instead of npm for that directory, existing bun entry not duplicated" {
   golden bun bun.expected.yml existing-bun.yml
 }
+
+@test "workspace members without their own lockfile are covered by the root entry" {
+  golden workspace workspace.expected.yml
+}

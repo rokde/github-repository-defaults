@@ -2,18 +2,19 @@
 # Render .github/dependabot.yml from a repo tree. Bash 3.2 compatible; needs jq and yq (mikefarah v4).
 # Requires lib/common.sh (config).
 
-# _dependabot_dirs <tree-file> <file-name>: directories holding <file-name>, as "/" or
-# "/sub/dir", LC_ALL=C sorted, skipping anything under vendor/ or node_modules/.
+# _dependabot_dirs <tree-file> <name-regex> [exclude-regex]: directories holding a file whose
+# name matches the ERE (and not the exclude ERE), as "/" or "/sub/dir", LC_ALL=C sorted,
+# skipping anything under vendor/ or node_modules/.
 _dependabot_dirs() {
-  awk -v name="$2" '
-    $0 == name { print "/"; next }
+  awk -v re="$2" -v ex="${3:-}" '
     {
-      n = length(name) + 1
-      if (length($0) > n && substr($0, length($0) - n + 1) == "/" name) {
-        d = substr($0, 1, length($0) - n)
-        if (("/" d "/") ~ /\/(vendor|node_modules)\//) next
-        print "/" d
-      }
+      n = split($0, p, "/")
+      base = p[n]
+      if (base !~ re || (ex != "" && base ~ ex)) next
+      if (n == 1) { print "/"; next }
+      d = substr($0, 1, length($0) - length(base) - 1)
+      if (("/" d "/") ~ /\/(vendor|node_modules)\//) next
+      print "/" d
     }' "$1" | LC_ALL=C sort -u
 }
 
@@ -55,7 +56,7 @@ dependabot_render() {
 
 # _dependabot_build <tree> <existing-or-empty> <out-file>
 _dependabot_build() {
-  local tree="$1" existing="$2" doc="$3" cfg composer npm bun docker ps
+  local tree="$1" existing="$2" doc="$3" cfg composer npm bun locks docker ps
   if [ -n "$existing" ] && ! yq '.' "$existing" >/dev/null 2>&1; then
     _dependabot_err "existing file is not valid YAML: $existing"
     return 1
@@ -64,18 +65,26 @@ _dependabot_build() {
     _dependabot_err "cannot read .dependabot from defaults.json"
     return 1
   }
-  if ! composer="$(_dependabot_dirs "$tree" composer.json | _dependabot_lines_json)" ||
-    ! npm="$(_dependabot_dirs "$tree" package.json | _dependabot_lines_json)" ||
-    ! bun="$({ _dependabot_dirs "$tree" bun.lock && _dependabot_dirs "$tree" bun.lockb; } | sort -u | _dependabot_lines_json)" ||
-    ! docker="$(_dependabot_dirs "$tree" Dockerfile | _dependabot_lines_json)"; then
+  if ! composer="$(_dependabot_dirs "$tree" '^composer\.json$' | _dependabot_lines_json)" ||
+    ! npm="$(_dependabot_dirs "$tree" '^package\.json$' | _dependabot_lines_json)" ||
+    ! bun="$(_dependabot_dirs "$tree" '^bun\.lockb?$' | _dependabot_lines_json)" ||
+    ! locks="$(_dependabot_dirs "$tree" '^(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?)$' |
+      _dependabot_lines_json)" ||
+    ! docker="$(_dependabot_dirs "$tree" '^(Dockerfile|.+\.[Dd]ockerfile|Dockerfile\..+)$' '\.(dockerignore|md|txt)$' |
+      _dependabot_lines_json)"; then
     _dependabot_err "cannot read tree: $tree"
     return 1
   fi
 
   printf '%s' "$cfg" | jq --argjson composer "$composer" --argjson npm "$npm" \
-    --argjson bun "$bun" --argjson docker "$docker" '
+    --argjson bun "$bun" --argjson docker "$docker" --argjson locks "$locks" '
     . as $c
-    | def common: {schedule: {interval: $c.interval}, labels: $c.labels,
+    # a package.json without its own lockfile below a directory with package.json and a
+    # lockfile is a workspace member: the root entry covers it
+    | def under($d): $d != "/" and any($npm[] | select(. as $r | $locks | index($r));
+          . == "/" or ($d | startswith(. + "/")));
+      def managed: [$npm[] | select(. as $d | ($locks | index($d)) or (under($d) | not))];
+      def common: {schedule: {interval: $c.interval}, labels: $c.labels,
                    cooldown: {"default-days": $c.cooldown_default_days}};
     {version: 2, updates: (
       [{"package-ecosystem": "github-actions", directory: "/"} + common
@@ -83,9 +92,9 @@ _dependabot_build() {
       + (if ($composer | length) > 0
          then [{"package-ecosystem": "composer", directories: $composer} + common] else [] end)
       # package.json dirs with a bun lockfile are managed by the bun ecosystem
-      + [$npm[] | select(. as $d | $bun | index($d) | not)
+      + [managed[] | select(. as $d | $bun | index($d) | not)
           | {"package-ecosystem": "npm", directory: .} + common + {groups: {vite: $c.groups.vite}}]
-      + [$npm[] | select(. as $d | $bun | index($d))
+      + [managed[] | select(. as $d | $bun | index($d))
           | {"package-ecosystem": "bun", directory: .} + common + {groups: {vite: $c.groups.vite}}]
       + [$docker[] | {"package-ecosystem": "docker", directory: .} + common]
     )}' | yq -P -o yaml '.' >"$doc" 2>/dev/null

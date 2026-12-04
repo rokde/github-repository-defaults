@@ -1,0 +1,62 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    labels:
+      - dependencies
+    cooldown:
+      default-days: 5
+    groups:
+      github-actions:
+        patterns:
+          - '*'
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    labels:
+      - dependencies
+    cooldown:
+      default-days: 5
+    groups:
+      vite:
+        patterns:
+          - vite
+          - '@vitejs/*'
+          - laravel-vite-plugin
+          - '@tailwindcss/vite'
+          - vitest
+  - package-ecosystem: npm
+    directory: /tools/standalone
+    schedule:
+      interval: weekly
+    labels:
+      - dependencies
+    cooldown:
+      default-days: 5
+    groups:
+      vite:
+        patterns:
+          - vite
+          - '@vitejs/*'
+          - laravel-vite-plugin
+          - '@tailwindcss/vite'
+          - vitest
+  - package-ecosystem: bun
+    directory: /apps/web
+    schedule:
+      interval: weekly
+    labels:
+      - dependencies
+    cooldown:
+      default-days: 5
+    groups:
+      vite:
+        patterns:
+          - vite
+          - '@vitejs/*'
+          - laravel-vite-plugin
+          - '@tailwindcss/vite'
+          - vitest

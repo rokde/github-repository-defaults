@@ -21,6 +21,22 @@ updates:
     cooldown:
       default-days: 5
   - package-ecosystem: docker
+    directory: /deploy
+    schedule:
+      interval: weekly
+    labels:
+      - dependencies
+    cooldown:
+      default-days: 5
+  - package-ecosystem: docker
+    directory: /docker
+    schedule:
+      interval: weekly
+    labels:
+      - dependencies
+    cooldown:
+      default-days: 5
+  - package-ecosystem: docker
     directory: /docker/app
     schedule:
       interval: weekly

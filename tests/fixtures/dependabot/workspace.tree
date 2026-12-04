@@ -1,0 +1,11 @@
+package.json
+pnpm-lock.yaml
+pnpm-workspace.yaml
+packages/editor/package.json
+packages/vue/package.json
+playground/package.json
+tools/standalone/package.json
+tools/standalone/package-lock.json
+apps/web/package.json
+apps/web/bun.lock
+apps/web/sub/package.json
