@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# Fake `gh` for tests. Put its directory first on PATH (see tests/test_helper.bash).
+#
+# Fixture lookup: the argv is turned into a file name, deterministically:
+#   1. drop the flags --include / -i (they only change the output framing),
+#   2. join the remaining args with single spaces,
+#   3. replace every char outside [A-Za-z0-9._-] with "_" and squeeze "__" runs to "_",
+#   4. if longer than 150 chars: first 100 chars + "-" + cksum of the full name.
+#   e.g. `gh api repos/o/missing` -> api_repos_o_missing
+#        `gh api -X PATCH repos/o/r --input -` -> api_-X_PATCH_repos_o_r_--input_-
+# Files: <name>.json (body) and optional <name>.status (HTTP status, default 200).
+# Searched in each dir of $FAKE_GH_FIXTURES (colon separated), then tests/fixtures.
+# Missing fixture: write calls (-X/--method other than GET, or --input) get "{}" 200;
+# reads exit 99 with the wanted name on stderr.
+#
+# Behaviour: with --include/-i, prints "HTTP/2.0 <status> <reason>", Content-Type and
+# X-Github-Request-Id headers (CRLF), a blank line, then the body. Status >= 400 exits 1
+# (like real gh). Status 000 simulates a transport error: no output at all, exit 1.
+# Every call is appended, full argv on one line, to $FAKE_GH_LOG.
+# Request bodies go to "$FAKE_GH_LOG.stdin" (one per call, terminated by a line "---"):
+# `--input -` copies stdin, `--input <file>` copies that file.
+# Writes: -X/--method other than GET (also attached -XPATCH), -f/-F/--field/--raw-field
+# (gh implies POST), --input.
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+log="${FAKE_GH_LOG:-/dev/null}"
+
+printf '%s\n' "$*" >>"$log"
+
+include=0
+write=0
+input_arg=""
+keep=()
+prev=""
+for a in "$@"; do
+  case "$a" in
+    --include | -i) include=1; prev="$a"; continue ;;
+    -f | -F | --field | --raw-field | -f?* | -F?* | --field=* | --raw-field=*) write=1 ;;
+    -X?*) [ "${a#-X}" != GET ] && write=1 ;;
+    --method=*) [ "${a#--method=}" != GET ] && write=1 ;;
+  esac
+  case "$prev" in
+    -X | --method) [ "$a" != GET ] && write=1 ;;
+    --input) input_arg="$a" ;;
+  esac
+  [ "$a" = --input ] && write=1
+  prev="$a"
+  keep+=("$a")
+done
+
+if [ -n "$input_arg" ]; then
+  if [ "$input_arg" = - ]; then
+    { cat; printf '\n---\n'; } >>"$log.stdin"
+  else
+    { cat "$input_arg"; printf '\n---\n'; } >>"$log.stdin"
+  fi
+fi
+
+case " $* " in
+  *" secret set "*) { cat; printf '\n---\n'; } >>"$log.stdin" ;;
+esac
+
+name="$(printf '%s' "${keep[*]}" | LC_ALL=C sed 's/[^A-Za-z0-9._-]/_/g; s/__*/_/g')"
+if [ "${#name}" -gt 150 ]; then
+  name="${name:0:100}-$(printf '%s' "$name" | cksum | cut -d' ' -f1)"
+fi
+
+file=""
+IFS=: read -r -a dirs <<<"${FAKE_GH_FIXTURES:-}:$here/../fixtures"
+for d in "${dirs[@]}"; do
+  [ -n "$d" ] && [ -f "$d/$name.json" ] && { file="$d/$name.json"; break; }
+done
+
+if [ -z "$file" ]; then
+  if [ "$write" = 1 ]; then
+    body='{}'; status=200
+  else
+    echo "fake-gh: no fixture '$name.json' for: gh $*" >&2
+    exit 99
+  fi
+else
+  body="$(cat "$file")"
+  status=200
+  [ -f "${file%.json}.status" ] && status="$(tr -d ' \n' <"${file%.json}.status")"
+fi
+
+if [ "$status" = 000 ]; then
+  exit 1
+fi
+case "$status" in
+  200) reason="OK" ;;
+  204) reason="No Content" ;;
+  404) reason="Not Found" ;;
+  403) reason="Forbidden" ;;
+  422) reason="Unprocessable Entity" ;;
+  *) reason="Status" ;;
+esac
+if [ "$include" = 1 ]; then
+  printf 'HTTP/2.0 %s %s\r\nContent-Type: application/json; charset=utf-8\r\nX-Github-Request-Id: FAKE:0000\r\n\r\n' "$status" "$reason"
+fi
+[ -n "$body" ] && printf '%s\n' "$body"
+[ "$status" -ge 400 ] && exit 1
+exit 0

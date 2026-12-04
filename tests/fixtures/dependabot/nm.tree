@@ -1,0 +1,5 @@
+README.md
+package.json
+node_modules/x/package.json
+web/node_modules/y/package.json
+vendor/z/package.json

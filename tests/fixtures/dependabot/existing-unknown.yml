@@ -1,0 +1,21 @@
+version: 2
+registries:
+  npm-private:
+    type: npm-registry
+    url: https://npm.example.com
+    token: ${{secrets.NPM_TOKEN}}
+updates:
+  - package-ecosystem: pip
+    directory: /tools/pip
+    schedule:
+      interval: daily
+  - package-ecosystem: npm
+    directory: /
+    registries:
+      - npm-private
+    allow:
+      - dependency-type: direct
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: monthly

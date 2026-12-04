@@ -1,0 +1,56 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    labels:
+      - dependencies
+    cooldown:
+      default-days: 5
+    groups:
+      github-actions:
+        patterns:
+          - '*'
+  - package-ecosystem: composer
+    directories:
+      - /
+    schedule:
+      interval: weekly
+    labels:
+      - dependencies
+    cooldown:
+      default-days: 5
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    labels:
+      - dependencies
+    cooldown:
+      default-days: 5
+    groups:
+      vite:
+        patterns:
+          - vite
+          - '@vitejs/*'
+          - laravel-vite-plugin
+          - '@tailwindcss/vite'
+          - vitest
+    registries:
+      - npm-private
+    allow:
+      - dependency-type: direct
+  - package-ecosystem: pip
+    directory: /tools/pip
+    schedule:
+      interval: daily
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: monthly
+registries:
+  npm-private:
+    type: npm-registry
+    url: https://npm.example.com
+    token: ${{secrets.NPM_TOKEN}}

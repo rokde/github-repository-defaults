@@ -1,0 +1,15 @@
+# Test workflow
+name: Tests
+on: [push, pull_request]
+jobs:
+  pest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: vendor/bin/pest
+  # code style
+  pint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: vendor/bin/pint --test

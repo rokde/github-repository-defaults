@@ -1,0 +1,17 @@
+{
+  "name": "repository-defaults",
+  "url": "https://github.com/rokde/github-repository-defaults",
+  "description": "Applies repository defaults (settings, files, rulesets) via the defaults tool.",
+  "hook_attributes": {
+    "url": "https://example.com/unused",
+    "active": false
+  },
+  "redirect_url": "https://github.com/rokde/github-repository-defaults",
+  "public": true,
+  "default_permissions": {
+    "contents": "write",
+    "pull_requests": "write",
+    "metadata": "read"
+  },
+  "default_events": []
+}
