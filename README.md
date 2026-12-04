@@ -33,7 +33,7 @@ bin/defaults apply [owner/repo ...]   # Abweichungen beheben
 
 - Drin: alle aktiven, nicht archivierten Repos von rokde, donePM, clonio-dev, php-script, notizbereich und robert-kummer, dazu die `.github`-Repos. Forks, Templates und Mirrors werden übersprungen.
 - Ausnahme, komplett unberührt: `rokde/coffeechain`.
-- Nur Einstellungen, keine Dateien: die `.github`-Repos aller Accounts (fest im Code) sowie die Liste `settings_only`, z. B. `robert-kummer/workshop-InstaPoster`, `robert-kummer/media-kit`, `rokde/notes`, `rokde/jetbrains-ide-settings`, `donePM/homebrew-tap` (reine Text- bzw. inaktive Repos). `settings_only`-Repos bekommen nur Settings, Ruleset und Secrets, keine Dateien (kein `dependabot.yml`, keine CI-Migration, keine Caller).
+- Nur Einstellungen, keine Dateien: die `.github`-Repos aller Accounts (fest im Code) sowie die Liste `settings_only`, z. B. `rokde/notes`, `rokde/jetbrains-ide-settings`, `donePM/homebrew-tap` (reine Text- bzw. inaktive Repos). Ein Eintrag `<owner>/*` gilt für alle Repos des Accounts, auch künftige (derzeit `robert-kummer/*`). `settings_only`-Repos bekommen nur Settings, Ruleset und Secrets, keine Dateien (kein `dependabot.yml`, keine CI-Migration, keine Caller).
 - Beide Listen stehen in `defaults.json`.
 - Klonen und Pushen der Repos laufen über SSH (`git@github.com:<owner>/<repo>.git`), nicht über HTTPS; die GitHub-API-Aufrufe laufen weiter über `gh`.
 

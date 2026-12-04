@@ -126,3 +126,11 @@ O='api_--paginate_orgs_acme_repos_per_page_100_type_all'
   [ "$status" -eq 0 ]
   [ "$output" = $'rokde/a\nrokde/b' ]
 }
+
+@test "is_settings_only: <owner>/* in the list covers every repo of that owner" {
+  jq '.settings_only = ["robert-kummer/*"]' "$DEFAULTS_CONFIG" >"$DEFAULTS_CONFIG.n" && mv "$DEFAULTS_CONFIG.n" "$DEFAULTS_CONFIG"
+  is_settings_only robert-kummer/website
+  is_settings_only robert-kummer/new-repo
+  ! is_settings_only rokde/website
+  ! is_settings_only robert-kummerx/website
+}
