@@ -6,7 +6,9 @@
 # name matches the ERE (and not the exclude ERE), as "/" or "/sub/dir", LC_ALL=C sorted,
 # skipping anything under vendor/ or node_modules/.
 _dependabot_dirs() {
-  awk -v re="$2" -v ex="${3:-}" '
+  # regexes go through ENVIRON: -v would process backslash escapes (gawk warns on "\.")
+  DD_RE="$2" DD_EX="${3:-}" awk '
+    BEGIN { re = ENVIRON["DD_RE"]; ex = ENVIRON["DD_EX"] }
     {
       n = split($0, p, "/")
       base = p[n]
