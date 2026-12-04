@@ -16,6 +16,9 @@ setup() {
   fixture api_repos_rokde_a_branches_main_protection '{"message":"Branch not protected"}' 404
 }
 
+# no_call <pattern>: fail when a logged gh call matches. Not a `!` pipeline, which errexit ignores mid-test.
+no_call() { [ -z "$(gh_calls | grep -e "$1")" ]; }
+
 # server_ruleset [jq-overrides]: the desired body as GitHub echoes it back, plus server-only fields.
 server_ruleset() {
   ruleset_desired_json "${WITH:-0}" \
@@ -68,7 +71,7 @@ existing() {
   [ -z "$output" ]
   run ruleset_apply rokde/a
   [ -z "$output" ]
-  ! gh_calls | grep -q -e '-X'
+  no_call '-X'
 }
 
 @test "differing ruleset: check reports, apply PUTs to its id" {
@@ -77,7 +80,7 @@ existing() {
   [ "$output" = $'rokde/a\truleset\tprotected-main: differs' ]
   run ruleset_apply rokde/a
   gh_calls | grep -q -e '-X PUT repos/rokde/a/rulesets/7 --input -'
-  ! gh_calls | grep -q -e '-X POST'
+  no_call '-X POST'
 }
 
 @test "differing enforcement or bypass is detected" {
@@ -97,7 +100,7 @@ existing() {
   run ruleset_check rokde/a --with-required-check
   [ -z "$output" ]
   run ruleset_apply rokde/a --with-required-check
-  ! gh_calls | grep -q -e '-X'
+  no_call '-X'
 }
 
 @test "foreign ruleset: reported on check and apply, never deleted" {
@@ -106,7 +109,7 @@ existing() {
   [[ "$output" == *$'rokde/a\truleset\truleset Secure main exists, delete manually'* ]]
   run ruleset_apply rokde/a
   [[ "$output" == *$'rokde/a\truleset\truleset Secure main exists, delete manually'* ]]
-  ! gh_calls | grep -q -e 'DELETE'
+  no_call 'DELETE'
   gh_calls | grep -q -e '-X POST repos/rokde/a/rulesets'
 }
 
@@ -131,7 +134,7 @@ existing() {
   run ruleset_apply rokde/a
   [ "$status" -eq 0 ]
   [[ "$output" == *$'rokde/a\truleset\tprotected-main: POST failed (HTTP 422)'* ]]
-  ! gh_calls | grep -q -e 'DELETE'
+  no_call 'DELETE'
 }
 
 @test "free private repo: skipped (free), no ruleset calls" {
@@ -141,7 +144,7 @@ existing() {
   [ "$(deviation_count)" = 0 ]
   run ruleset_apply rokde/a
   [ "$output" = $'rokde/a\truleset\tskipped (free)' ]
-  ! gh_calls | grep -q -e 'rulesets'
+  no_call 'rulesets'
 }
 
 @test "empty repo (no default branch): ruleset created, classic lookup skipped" {
@@ -149,7 +152,7 @@ existing() {
   run ruleset_apply rokde/a
   [ "$status" -eq 0 ]
   gh_calls | grep -q -e '-X POST repos/rokde/a/rulesets'
-  ! gh_calls | grep -q -e 'protection'
+  no_call 'protection'
 }
 
 @test "listing failure is reported for the repo" {
@@ -158,5 +161,5 @@ existing() {
   [ "$output" = $'rokde/a\truleset\tcannot list rulesets (HTTP 403)' ]
   run ruleset_apply rokde/a
   [ "$status" -eq 0 ]
-  ! gh_calls | grep -q -e '-X'
+  no_call '-X'
 }
