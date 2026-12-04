@@ -41,6 +41,12 @@ pr_open_or_update() {
       report "$repo" pr "pr edited, not touched"
       return 0
     fi
+    # identical tree already on the PR branch: nothing to commit or push
+    if git -C "$dir" fetch -q --depth 1 origin "$branch" >/dev/null 2>&1 &&
+      [ "$(git -C "$dir" write-tree)" = "$(git -C "$dir" rev-parse 'FETCH_HEAD^{tree}')" ]; then
+      printf '%s\n' "$n"
+      return 0
+    fi
   fi
   git -C "$dir" checkout -q -B "$branch" || return 0
   git -C "$dir" -c user.name=defaults-bot -c user.email=defaults-bot@users.noreply.github.com \

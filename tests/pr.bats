@@ -66,6 +66,26 @@ make_compliant() {
   bare_files o/plain chore/repository-defaults | grep -q '^.github/dependabot.yml$'
 }
 
+@test "second apply with an open identical bot PR: no push, no POST, number printed" {
+  plain_repo o/plain
+  fixture "$PULLS" '[]'
+  fixture api_-X_POST_repos_o_plain_pulls_--input_- '{"number":7}'
+  stage o/plain "$W"
+  run pr_open_or_update o/plain "$W"
+  [ "$output" = 7 ]
+  fixture "$PULLS" '[{"number":7}]'
+  fixture api_repos_o_plain_pulls_7_commits '[{"commit":{"author":{"name":"defaults-bot"}}}]'
+  : >"$FAKE_GH_LOG"
+  before="$(git -C "$DEFAULTS_GIT_BASE/o/plain.git" rev-parse --all)"
+  sleep 1 # a re-commit would get a new timestamp, hence a new sha
+  stage o/plain "$BATS_TEST_TMPDIR/w2"
+  run pr_open_or_update o/plain "$BATS_TEST_TMPDIR/w2"
+  [ "$status" -eq 0 ]
+  [ "$output" = 7 ]
+  [ "$(git -C "$DEFAULTS_GIT_BASE/o/plain.git" rev-parse --all)" = "$before" ]
+  no_call POST
+}
+
 @test "PR with a foreign commit: reported, not pushed" {
   plain_repo o/plain
   fixture "$PULLS" '[{"number":4}]'
