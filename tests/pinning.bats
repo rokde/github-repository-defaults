@@ -112,7 +112,7 @@ lightweight() { fixture "api_repos_$1_git_ref_tags_$2" "{\"object\":{\"type\":\"
   printf '      - uses: o/bad@v9\n      - uses: actions/checkout@v4\n' >"$WF"
   run --separate-stderr pin_workflow "$WF"
   [ "$status" -eq 1 ]
-  [[ "$stderr" == *"o/bad@v9"* ]]
+  [[ "$stderr" == *"o/bad@v9"* ]] || false
   [ "$(sed -n 1p "$WF")" = "      - uses: o/bad@v9" ]
   [ "$(sed -n 2p "$WF")" = "      - uses: actions/checkout@$SHA1 # v4" ]
 }

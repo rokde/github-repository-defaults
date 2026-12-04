@@ -75,7 +75,7 @@ listing() { # <names...>
   listing ok bad
   run "$CLI" check
   [ "$status" -eq 1 ]
-  [[ "$output" == *$'o/bad\tsettings\tallow_merge_commit: true (want false)'* ]]
+  [[ "$output" == *$'o/bad\tsettings\tallow_merge_commit: true (want false)'* ]] || false
   [ "${lines[${#lines[@]}-1]}" = "2 repos, 1 deviations, 0 skipped" ]
 }
 
@@ -100,8 +100,8 @@ listing() { # <names...>
   api_fx old '.archived=true'
   run "$CLI" check o/old x/other
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'o/old\tscope\tnot in scope'* ]]
-  [[ "$output" == *$'x/other\tscope\tnot in scope'* ]]
+  [[ "$output" == *$'o/old\tscope\tnot in scope'* ]] || false
+  [[ "$output" == *$'x/other\tscope\tnot in scope'* ]] || false
   [ "${lines[${#lines[@]}-1]}" = "0 repos, 0 deviations, 2 skipped" ]
 }
 
@@ -111,8 +111,8 @@ listing() { # <names...>
   fixture api_repos_o_forbidden '{"message":"Forbidden"}' 403
   run "$CLI" check o/forbidden o/ok
   [ "$status" -eq 1 ]
-  [[ "$output" == *$'o/forbidden\trepo\tcannot read repository (HTTP 403)'* ]]
-  [[ "$output" == *$'o/ok\tfiles\tfiles skipped (settings only)'* ]]
+  [[ "$output" == *$'o/forbidden\trepo\tcannot read repository (HTTP 403)'* ]] || false
+  [[ "$output" == *$'o/ok\tfiles\tfiles skipped (settings only)'* ]] || false
   [ "${lines[${#lines[@]}-1]}" = "2 repos, 1 deviations, 0 skipped" ]
 }
 
@@ -137,7 +137,7 @@ pr_repo() {
 @test "apply: prints the PR URL before the summary" {
   pr_repo
   run "$CLI" apply o/pr
-  [[ "$output" == *$'PRs:\nhttps://github.com/o/pr/pull/7\n1 repos,'* ]]
+  [[ "$output" == *$'PRs:\nhttps://github.com/o/pr/pull/7\n1 repos,'* ]] || false
   [ "${lines[${#lines[@]}-1]}" = "1 repos, 0 deviations, 0 skipped" ]
   [ "$status" -eq 0 ]
 }
@@ -167,8 +167,8 @@ pr_repo() {
   listing locked ok
   run "$CLI" check
   [ "$status" -eq 1 ]
-  [[ "$output" == *$'o/locked\trepo\tcannot read repository (HTTP 403)'* ]]
-  [[ "$output" == *$'o/ok\tfiles\tfiles skipped (settings only)'* ]]
+  [[ "$output" == *$'o/locked\trepo\tcannot read repository (HTTP 403)'* ]] || false
+  [[ "$output" == *$'o/ok\tfiles\tfiles skipped (settings only)'* ]] || false
   [ "${lines[${#lines[@]}-1]}" = "2 repos, 1 deviations, 0 skipped" ]
 }
 
@@ -214,7 +214,7 @@ compliant_ci_repo() {
   run "$CLI" check
   [ "$status" -eq 1 ]
   [ "$(printf '%s\n' "$output" | grep -c "app: not created\|	app	")" -eq 1 ]
-  [[ "$output" == *$'-\tapp\tnot created (run bin/defaults app create)'* ]]
+  [[ "$output" == *$'-\tapp\tnot created (run bin/defaults app create)'* ]] || false
   [ "${lines[${#lines[@]}-1]}" = "1 repos, 1 deviations, 0 skipped" ]
   no_call 'installation'
   no_call 'actions/secrets'
@@ -239,7 +239,7 @@ compliant_ci_repo() {
   fixture api_repos_o_ok_actions_variables_DEFAULTS_APP_ID '{}' 404
   run "$CLI" check o/ok
   [ "$status" -eq 1 ]
-  [[ "$output" == *$'o/ok\tsecrets\tsecret DEFAULTS_APP_PRIVATE_KEY missing'* ]]
+  [[ "$output" == *$'o/ok\tsecrets\tsecret DEFAULTS_APP_PRIVATE_KEY missing'* ]] || false
   [[ "$output" == *$'o/ok\tsecrets\tvariable DEFAULTS_APP_ID missing'* ]]
 }
 
@@ -291,6 +291,6 @@ compliant_ci_repo() {
   run "$CLI" check o/ok
   [ "$status" -eq 1 ]
   [ "$(printf '%s\n' "$output" | grep -c $'\tapp\t')" -eq 1 ]
-  [[ "$output" == *$'-\tapp\tnot created (run bin/defaults app create)'* ]]
+  [[ "$output" == *$'-\tapp\tnot created (run bin/defaults app create)'* ]] || false
   no_call 'installation'
 }

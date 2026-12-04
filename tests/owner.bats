@@ -25,8 +25,8 @@ setup() {
   jwt_fixture orgs/neworg/installation '{"message":"Not Found"}' 404
   run owner_add neworg
   [ "$status" -eq 3 ]
-  [[ "$output" == *"https://github.com/apps/repository-defaults-rokde/installations/new"* ]]
-  [[ "$output" == *"bin/defaults owner add neworg"* ]]
+  [[ "$output" == *"https://github.com/apps/repository-defaults-rokde/installations/new"* ]] || false
+  [[ "$output" == *"bin/defaults owner add neworg"* ]] || false
   [ "$(jq '.owners | index("neworg") != null' "$DEFAULTS_CONFIG")" = true ]
   no_call 'secret set'
 }
@@ -42,7 +42,7 @@ setup() {
   gh_calls | grep -q 'secret set DEFAULTS_APP_PRIVATE_KEY --org neworg --visibility all'
   gh_calls | grep -q 'variable set DEFAULTS_APP_ID --org neworg --visibility all --body 4242'
   gh_calls | grep -q 'repos/neworg/.github'
-  [[ "$output" == *"bin/defaults check"* ]]
+  [[ "$output" == *"bin/defaults check"* ]] || false
   [[ "$output" != *"PRIVATE KEY"* ]]
 }
 

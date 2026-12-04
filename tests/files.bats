@@ -57,7 +57,7 @@ changed() { git -C "$W" status --porcelain --no-renames -uall | cut -c4- | sort;
   cp "$REPO_ROOT/tests/fixtures/ci/tests.yml" "$src/.github/workflows/tests.yml"
   mkbare o/noci "$src"; repo_fx o/noci
   run files_stage o/noci "$W"
-  [[ "$output" == *$'o/noci\tci\tmanual: several test workflows'* ]]
+  [[ "$output" == *$'o/noci\tci\tmanual: several test workflows'* ]] || false
   [ -f "$W/.github/workflows/changelog.yml" ]
   [ ! -e "$W/.github/workflows/dependabot-auto-merge.yml" ]
 }
@@ -80,7 +80,7 @@ changed() { git -C "$W" status --porcelain --no-renames -uall | cut -c4- | sort;
   stage o/f1 "$W"
   [ ! -e "$W/.github/FUNDING.yml" ]
   run changed
-  [[ "$output" == *".github/FUNDING.yml"* ]]
+  [[ "$output" == *".github/FUNDING.yml"* ]] || false
 
   src="$BATS_TEST_TMPDIR/src_f2"
   mkdir -p "$src/.github"
@@ -124,7 +124,7 @@ changed() { git -C "$W" status --porcelain --no-renames -uall | cut -c4- | sort;
 @test "workflow-release repos get the changelog report" {
   plain_repo donePM/nudged
   run files_stage donePM/nudged "$W"
-  [[ "$output" == *$'donePM/nudged\tchangelog\trelease created by a workflow: call changelog.yml from the release workflow by hand'* ]]
+  [[ "$output" == *$'donePM/nudged\tchangelog\trelease created by a workflow: call changelog.yml from the release workflow by hand'* ]] || false
   plain_repo o/plain
   run files_stage o/plain "$BATS_TEST_TMPDIR/w2"
   [[ "$output" != *changelog* ]]
@@ -152,8 +152,8 @@ changed() { git -C "$W" status --porcelain --no-renames -uall | cut -c4- | sort;
   before="$(git -C "$DEFAULTS_GIT_BASE/o/plain.git" rev-parse --all)"
   run files_check o/plain
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'o/plain\tfiles\t.github/dependabot.yml: would change'* ]]
-  [[ "$output" == *$'o/plain\tfiles\t.github/workflows/tests.yml: would change'* ]]
+  [[ "$output" == *$'o/plain\tfiles\t.github/dependabot.yml: would change'* ]] || false
+  [[ "$output" == *$'o/plain\tfiles\t.github/workflows/tests.yml: would change'* ]] || false
   [ "$(git -C "$DEFAULTS_GIT_BASE/o/plain.git" rev-parse --all)" = "$before" ]
   [ "$(deviation_count)" -ge 5 ]
 }

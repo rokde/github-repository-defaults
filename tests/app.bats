@@ -30,7 +30,7 @@ b64d() { # base64url decode
   [ "$(printf '%s' "$output" | jq -c .default_permissions)" = '{"contents":"write","pull_requests":"write","metadata":"read"}' ]
   [ "$(printf '%s' "$output" | jq .public)" = true ]
   [ "$(printf '%s' "$output" | jq .hook_attributes.active)" = false ]
-  [[ "$(printf '%s' "$output" | jq -r .name)" == repository-defaults-* ]]
+  [[ "$(printf '%s' "$output" | jq -r .name)" == repository-defaults-* ]] || false
   [[ "$(printf '%s' "$output" | jq -r .url)" == https://github.com/* ]]
 }
 
@@ -45,8 +45,8 @@ b64d() { # base64url decode
   grep -q 'BEGIN' "$DEFAULTS_APP_KEY_FILE"
   [ "$(jq -r .app.id "$DEFAULTS_CONFIG")" = 4242 ]
   [ "$(jq -r .app.slug "$DEFAULTS_CONFIG")" = repository-defaults-rokde ]
-  [[ "$output" == *"https://github.com/apps/repository-defaults-rokde/installations/new"* ]]
-  [[ "$output" == *"bin/defaults owner add"* ]]
+  [[ "$output" == *"https://github.com/apps/repository-defaults-rokde/installations/new"* ]] || false
+  [[ "$output" == *"bin/defaults owner add"* ]] || false
   [[ "$output" != *"PRIVATE KEY"* ]]
 }
 
@@ -78,7 +78,7 @@ b64d() { # base64url decode
   [ "$status" -eq 0 ]
   IFS=. read -r h p s <<<"$output"
   [ -n "$h" ] && [ -n "$p" ] && [ -n "$s" ]
-  [[ "$output" != *"="* ]]
+  [[ "$output" != *"="* ]] || false
   [ "$(b64d "$h" | jq -r .alg)" = RS256 ]
   [ "$(b64d "$p" | jq -r .iss)" = 4242 ]
   [ "$(b64d "$p" | jq -r .iat)" = 1799999940 ]

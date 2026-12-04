@@ -50,8 +50,8 @@ patch_body() { gh_bodies | sed '/^---$/q' | grep -v '^---$' | jq -cS .; }
   run settings_check rokde/a
   [ "$status" -eq 0 ]
   [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" = 3 ]
-  [[ "$output" == *$'rokde/a\tsettings\tallow_merge_commit: true (want false)'* ]]
-  [[ "$output" == *$'rokde/a\tsettings\tallow_rebase_merge: true (want false)'* ]]
+  [[ "$output" == *$'rokde/a\tsettings\tallow_merge_commit: true (want false)'* ]] || false
+  [[ "$output" == *$'rokde/a\tsettings\tallow_rebase_merge: true (want false)'* ]] || false
   [[ "$output" == *$'rokde/a\tsettings\tsquash_merge_commit_title: COMMIT_OR_PR_TITLE (want PR_TITLE)'* ]]
 }
 
@@ -112,8 +112,8 @@ patch_body() { gh_bodies | sed '/^---$/q' | grep -v '^---$' | jq -cS .; }
 @test "private repo: no security_and_analysis in the PATCH, info skipped (free)" {
   compliant rokde/a '.private=true | .allow_merge_commit=true | del(.security_and_analysis)'
   run settings_check rokde/a
-  [[ "$output" == *$'rokde/a\tsettings\tsecret scanning: skipped (free)'* ]]
-  [[ "$output" != *secret_scanning:* ]]
+  [[ "$output" == *$'rokde/a\tsettings\tsecret scanning: skipped (free)'* ]] || false
+  [[ "$output" != *secret_scanning:* ]] || false
   run settings_apply rokde/a
   [ "$(patch_body)" = '{"allow_merge_commit":false}' ]
   ! gh_bodies | grep -q security_and_analysis
@@ -132,8 +132,8 @@ patch_body() { gh_bodies | sed '/^---$/q' | grep -v '^---$' | jq -cS .; }
   fixture api_repos_rokde_a_vulnerability-alerts '' 404
   fixture api_repos_rokde_a_automated-security-fixes '{"enabled":false,"paused":false}'
   run settings_check rokde/a
-  [[ "$output" == *$'rokde/a\tsettings\tvulnerability-alerts: off (want on)'* ]]
-  [[ "$output" == *$'rokde/a\tsettings\tautomated-security-fixes: off (want on)'* ]]
+  [[ "$output" == *$'rokde/a\tsettings\tvulnerability-alerts: off (want on)'* ]] || false
+  [[ "$output" == *$'rokde/a\tsettings\tautomated-security-fixes: off (want on)'* ]] || false
   run settings_apply rokde/a
   gh_calls | grep -q -e '-X PUT repos/rokde/a/vulnerability-alerts'
   gh_calls | grep -q -e '-X PUT repos/rokde/a/automated-security-fixes'
@@ -156,7 +156,7 @@ patch_body() { gh_bodies | sed '/^---$/q' | grep -v '^---$' | jq -cS .; }
   fixture 'api_-X_PATCH_repos_rokde_a_--input_-' '{"message":"nope"}' 422
   run settings_apply rokde/a
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'rokde/a\tsettings\tPATCH failed (HTTP 422)'* ]]
+  [[ "$output" == *$'rokde/a\tsettings\tPATCH failed (HTTP 422)'* ]] || false
   [[ "$output" == *$'rokde/a\tsettings\tactions/permissions failed (HTTP 403)'* ]]
 }
 

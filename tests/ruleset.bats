@@ -86,7 +86,7 @@ existing() {
 @test "differing enforcement or bypass is detected" {
   existing '.enforcement = "disabled"'
   run ruleset_check rokde/a
-  [[ "$output" == *"protected-main: differs"* ]]
+  [[ "$output" == *"protected-main: differs"* ]] || false
   existing '.bypass_actors = []'
   run ruleset_check rokde/a
   [[ "$output" == *"protected-main: differs"* ]]
@@ -95,7 +95,7 @@ existing() {
 @test "with-required-check: missing check differs, present matches" {
   existing
   run ruleset_check rokde/a --with-required-check
-  [[ "$output" == *"protected-main: differs"* ]]
+  [[ "$output" == *"protected-main: differs"* ]] || false
   WITH=1 existing
   run ruleset_check rokde/a --with-required-check
   [ -z "$output" ]
@@ -106,9 +106,9 @@ existing() {
 @test "foreign ruleset: reported on check and apply, never deleted" {
   fixture api_repos_rokde_a_rulesets_includes_parents_false '[{"id":9,"name":"Secure main","target":"branch","enforcement":"active"}]'
   run ruleset_check rokde/a
-  [[ "$output" == *$'rokde/a\truleset\truleset Secure main exists, delete manually'* ]]
+  [[ "$output" == *$'rokde/a\truleset\truleset Secure main exists, delete manually'* ]] || false
   run ruleset_apply rokde/a
-  [[ "$output" == *$'rokde/a\truleset\truleset Secure main exists, delete manually'* ]]
+  [[ "$output" == *$'rokde/a\truleset\truleset Secure main exists, delete manually'* ]] || false
   no_call 'DELETE'
   gh_calls | grep -q -e '-X POST repos/rokde/a/rulesets'
 }
@@ -116,7 +116,7 @@ existing() {
 @test "classic protection: reported by check, deleted after the POST on apply" {
   fixture api_repos_rokde_a_branches_main_protection '{"url":"x","required_linear_history":{"enabled":true}}' 200
   run ruleset_check rokde/a
-  [[ "$output" == *$'rokde/a\truleset\tclassic branch protection on main'* ]]
+  [[ "$output" == *$'rokde/a\truleset\tclassic branch protection on main'* ]] || false
   : >"$FAKE_GH_LOG"
   run --separate-stderr ruleset_apply rokde/a
   [ "$status" -eq 0 ]
@@ -133,7 +133,7 @@ existing() {
   fixture 'api_-X_POST_repos_rokde_a_rulesets_--input_-' '{"message":"Validation Failed"}' 422
   run ruleset_apply rokde/a
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'rokde/a\truleset\tprotected-main: POST failed (HTTP 422)'* ]]
+  [[ "$output" == *$'rokde/a\truleset\tprotected-main: POST failed (HTTP 422)'* ]] || false
   no_call 'DELETE'
 }
 

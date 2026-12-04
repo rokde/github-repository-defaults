@@ -142,7 +142,7 @@ gated_repo() { # <workflow-content-file>
   git -C "$src" add -A; git -C "$src" -c user.name=t -c user.email=t@example.com commit -q -m p
   git -C "$src" push -q "$DEFAULTS_GIT_BASE/o/plain.git" HEAD:main
   run gated_check o/plain
-  [[ "$output" == *$'o/plain\tactions\tsha_pinning_required: off (want on)'* ]]
+  [[ "$output" == *$'o/plain\tactions\tsha_pinning_required: off (want on)'* ]] || false
   no_call PUT
   run gated_apply o/plain
   [ -z "$output" ]
