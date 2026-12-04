@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2034  # GATED_CI_READY is read by bin/defaults
 # The defaults PR, and the settings that depend on it. Bash 3.2 compatible.
 # Needs lib/common.sh, repos.sh, files.sh, pinning.sh, ruleset.sh.
 
@@ -60,9 +61,12 @@ pr_open_or_update() {
   printf '%s\n' "$n"
 }
 
-# _gated <repo> <check|apply>
+# _gated <repo> <check|apply>: sets GATED_CI_READY (1 when ci.yml on main has tests-passed) so
+# the caller can run the ruleset with the required check. Run it in the current shell.
+GATED_CI_READY=0
 _gated() {
   local repo="$1" mode="$2" dir f n cur unpinned=0 ready_ci=0 rc
+  GATED_CI_READY=0
   dir="$(_files_tmp)" || return 0
   _files_clone "$repo" "$dir"
   rc=$?
@@ -108,13 +112,7 @@ _gated() {
     fi
   fi
 
-  if [ "$ready_ci" = 1 ]; then
-    if [ "$mode" = check ]; then
-      info "$repo" ruleset "required check $(config .ruleset.required_status_check_context): ready"
-    else
-      ruleset_apply "$repo" --with-required-check
-    fi
-  fi
+  GATED_CI_READY="$ready_ci"
   return 0
 }
 

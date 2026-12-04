@@ -138,23 +138,24 @@ gated_repo() { # <workflow-content-file>
   no_call PUT
 }
 
-@test "gated: ci.yml with tests-passed triggers the required check" {
+@test "gated: ci.yml with tests-passed sets GATED_CI_READY, no ruleset call" {
   gated_repo "$REPO_ROOT/tests/fixtures/ci/ci-migrated.yml"
   fixture "$PULLS" '[]'
-  run gated_check o/plain
-  [[ "$output" == *$'o/plain\truleset\trequired check tests-passed: ready'* ]]
+  GATED_CI_READY=0
+  gated_check o/plain
+  [ "$GATED_CI_READY" = 1 ]
+  GATED_CI_READY=0
+  gated_apply o/plain
+  [ "$GATED_CI_READY" = 1 ]
   no_call rulesets
-  # apply goes through ruleset_apply (private=false, rulesets listed)
-  fixture api_repos_o_plain_rulesets '[]'
-  run gated_apply o/plain
-  gh_calls | grep -q 'POST repos/o/plain/rulesets --input -'
-  gh_bodies | grep -q required_status_checks
 }
 
-@test "gated: no tests-passed means no ruleset call" {
+@test "gated: no tests-passed leaves GATED_CI_READY 0 and makes no ruleset call" {
   gated_repo "$REPO_ROOT/tests/fixtures/ci/ci-unpinned.yml"
   fixture "$PULLS" '[]'
-  run gated_apply o/plain
+  GATED_CI_READY=1
+  gated_apply o/plain
+  [ "$GATED_CI_READY" = 0 ]
   no_call rulesets
 }
 

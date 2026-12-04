@@ -14,21 +14,95 @@ usage() {
   printf 'usage: defaults <check|apply> [repo...]\n' >&2
 }
 
+PRS=""
+
+# arg_out_of_scope <repo>: true for an explicit repo argument that must be skipped.
+# Unreadable repos are not out of scope: run_repo reports them.
+arg_out_of_scope() {
+  local repo="$1" owner json
+  owner="$(printf '%s' "${repo%%/*}" | tr '[:upper:]' '[:lower:]')"
+  _in_config_list exclude "$repo" && return 0
+  jq -e --arg o "$owner" '.owners | map(ascii_downcase) | index($o) != null' \
+    "${DEFAULTS_CONFIG:-$DEFAULTS_ROOT/defaults.json}" >/dev/null 2>&1 || return 0
+  json="$(repo_json "$repo")"
+  [ -n "$json" ] || return 1
+  printf '%s' "$json" |
+    jq -e '.archived == true or .fork == true or .is_template == true or .mirror_url != null' >/dev/null 2>&1
+}
+
+# apply_files <repo>: stage, open or update the defaults PR, collect its URL.
+apply_files() {
+  local repo="$1" dir out line
+  dir="$(_files_tmp)" || return 0
+  files_stage "$repo" "$dir"
+  out="$(pr_open_or_update "$repo" "$dir")"
+  rm -rf "$(dirname "$dir")"
+  while IFS= read -r line; do
+    case "$line" in
+      "") ;;
+      *[!0-9]*) printf '%s\n' "$line" ;;
+      *) PRS="$PRS$(printf 'https://github.com/%s/pull/%s' "$repo" "$line")"$'\n' ;;
+    esac
+  done <<<"$out"
+}
+
+# run_repo <repo> <check|apply>: settings, files, gated, ruleset.
+run_repo() {
+  local repo="$1" mode="$2" json status
+  json="$(repo_json "$repo")"
+  if [ -z "$json" ]; then
+    status="$(cat "$DEFAULTS_CACHE/last_status" 2>/dev/null)"
+    report "$repo" repo "cannot read repository (HTTP ${status:-000})"
+    return 0
+  fi
+  "settings_$mode" "$repo"
+  if [ "$mode" = apply ]; then apply_files "$repo"; else files_check "$repo"; fi
+  _gated "$repo" "$mode"
+  if [ "$GATED_CI_READY" = 1 ]; then
+    "ruleset_$mode" "$repo" --with-required-check
+  else
+    "ruleset_$mode" "$repo"
+  fi
+}
+
 main() {
   common_setup
   trap common_cleanup EXIT
-  local cmd="${1:-}"
+  local cmd="${1:-}" mode owner repo repos="" n=0 skipped=0 m
   case "$cmd" in
-    check | apply)
-      shift
-      printf 'defaults: %s not implemented yet\n' "$cmd" >&2
-      return 2
-      ;;
+    check | apply) mode="$cmd" ;;
     *)
       usage
       return 2
       ;;
   esac
+  shift
+  if [ "$#" -eq 0 ]; then
+    for owner in $(config '.owners[]'); do
+      "funding_$mode" "$owner"
+    done
+    repos="$(repos_in_scope)"
+  else
+    for repo in "$@"; do
+      if arg_out_of_scope "$repo"; then
+        info "$repo" scope "not in scope"
+        skipped=$((skipped + 1))
+      else
+        repos="$repos$repo"$'\n'
+      fi
+    done
+  fi
+  while IFS= read -r repo; do
+    [ -n "$repo" ] || continue
+    n=$((n + 1))
+    run_repo "$repo" "$mode"
+  done <<<"$repos"
+  if [ -n "$PRS" ]; then
+    printf 'PRs:\n%s' "$PRS"
+  fi
+  m="$(deviation_count)"
+  printf '%s repos, %s deviations, %s skipped\n' "$n" "$m" "$skipped"
+  [ "$m" -eq 0 ]
 }
 
 main "$@"
