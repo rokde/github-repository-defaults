@@ -1,0 +1,23 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  node:
+    runs-on: ubuntu-latest
+    steps:
+      - run: pnpm lint
+
+  php:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - { package: laravel, php: '8.6' }
+    steps:
+      - run: composer test # trailing comment

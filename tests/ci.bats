@@ -114,3 +114,37 @@ stage() {
   [ "$(cat "$WF/ci.yml")" = "$before" ]
   git -C "$WF" status --porcelain | grep -q '^R'
 }
+
+@test "migration keeps the original text and appends the job as a block" {
+  stage ci-formatted.yml ci.yml
+  run ci_migrate "$WF" ci.yml
+  [ "$status" -eq 0 ]
+  # the original file is an unchanged prefix (blank lines, flow maps, comments)
+  [ "$(head -n "$(wc -l <"$FX/ci-formatted.yml")" "$WF/ci.yml")" = "$(cat "$FX/ci-formatted.yml")" ]
+  [ "$(yq -o=json -I=0 '.jobs."tests-passed".needs' "$WF/ci.yml")" = '["node","php"]' ]
+  [ "$(yq '.jobs."tests-passed".if' "$WF/ci.yml")" = "always()" ]
+  yq '.jobs."tests-passed".steps[0].run' "$WF/ci.yml" | grep -q "contains(needs.\*.result, 'skipped')"
+  # appended block: blank line, then the job at the indent of the other jobs
+  tail -n +"$(($(wc -l <"$FX/ci-formatted.yml") + 1))" "$WF/ci.yml" | head -n 2 | {
+    read -r l1 || true; IFS= read -r l2
+    [ -z "$l1" ] && [ "$l2" = "  tests-passed:" ]
+  }
+}
+
+@test "migration keeps four-space job indentation" {
+  printf 'name: CI\non: push\njobs:\n    test:\n        runs-on: ubuntu-latest\n        steps:\n            - run: make\n' >"$WF/ci.yml"
+  git -C "$WF" add -A && git -C "$WF" commit -q -m four
+  run ci_migrate "$WF" ci.yml
+  [ "$status" -eq 0 ]
+  grep -q '^    tests-passed:$' "$WF/ci.yml"
+  grep -q '^        needs:$' "$WF/ci.yml"
+  [ "$(yq -o=json -I=0 '.jobs."tests-passed".needs' "$WF/ci.yml")" = '["test"]' ]
+}
+
+@test "jobs not the last top-level key: falls back to a yq rewrite" {
+  stage ci-jobs-not-last.yml ci.yml
+  run ci_migrate "$WF" ci.yml
+  [ "$status" -eq 0 ]
+  [ "$(yq -o=json -I=0 '.jobs."tests-passed".needs' "$WF/ci.yml")" = '["test"]' ]
+  [ "$(yq '.env.FOO' "$WF/ci.yml")" = bar ]
+}

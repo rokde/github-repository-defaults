@@ -34,6 +34,31 @@ ci_plan() {
   fi
 }
 
+# _ci_append_job <file> <needs-json> <run>: print <file> unchanged plus a blank line and the
+# tests-passed job, indented like the existing jobs. Fails when jobs is not the last
+# top-level key or the job indentation cannot be found.
+_ci_append_job() {
+  local src="$1" needs="$2" run="$3" ind
+  [ "$(yq 'keys | .[-1] == "jobs"' "$src" 2>/dev/null)" = true ] || return 1
+  ind="$(awk '
+    /^jobs:[ \t]*(#.*)?$/ { j = 1; next }
+    j && /^[ \t]*(#.*)?$/ { next }
+    j { match($0, /^ */); print substr($0, 1, RLENGTH); exit }' "$src")"
+  [ -n "$ind" ] || return 1
+  cat "$src"
+  [ -z "$(tail -c 1 "$src")" ] || echo
+  # job ids are [A-Za-z0-9_-]: safe as plain scalars; run is single quoted
+  printf '%s' "$needs" | jq -r --arg i "$ind" --arg run "$run" --arg q "'" '
+    "",
+    "\($i)tests-passed:",
+    "\($i)\($i)if: always()",
+    "\($i)\($i)needs:",
+    (.[] | "\($i)\($i)\($i)- \(.)"),
+    "\($i)\($i)runs-on: ubuntu-latest",
+    "\($i)\($i)steps:",
+    "\($i)\($i)\($i)- run: \($q)\($run | gsub($q; $q + $q))\($q)"'
+}
+
 # ci_migrate <workflows-dir> <file>: rename <file> to ci.yml (git mv) and append the
 # tests-passed job. When <file> already has a tests-passed job it is only renamed (content
 # unchanged; nothing to do for ci.yml). Fails without touching anything when the YAML is
@@ -68,7 +93,13 @@ ci_migrate() {
     _ci_err "cannot create temp file"
     return 1
   }
-  if ! NEEDS="$needs" RUN="$run" yq '
+  # keep the file's own formatting: append the job as text when jobs is the last top-level
+  # key, and use a yq rewrite only when that fails
+  if _ci_append_job "$src" "$needs" "$run" >"$tmp" 2>/dev/null &&
+    [ "$(yq -o=json -I=0 '.jobs."tests-passed".needs' "$tmp" 2>/dev/null)" = "$needs" ] &&
+    [ "$(RUN="$run" yq '.jobs."tests-passed".steps[0].run == strenv(RUN)' "$tmp" 2>/dev/null)" = true ]; then
+    :
+  elif ! NEEDS="$needs" RUN="$run" yq '
       .jobs."tests-passed" = {"if": "always()", "needs": env(NEEDS), "runs-on": "ubuntu-latest", "steps": [{"run": strenv(RUN)}]}
     ' "$src" >"$tmp" 2>/dev/null || [ ! -s "$tmp" ]; then
     _ci_err "cannot add tests-passed job to $file"
