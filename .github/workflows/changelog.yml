@@ -61,7 +61,7 @@ jobs:
           git switch -C "$branch"
           git add CHANGELOG.md
           git commit -m "docs: update changelog for $TAG"
-          git push --force-with-lease origin "$branch"
+          git push --force origin "$branch"
           url="$(gh pr list --head "$branch" --state open --json url --jq '.[0].url // empty')"
           if [ -z "$url" ]; then
             url="$(gh pr create --base "$BASE" --head "$branch" \

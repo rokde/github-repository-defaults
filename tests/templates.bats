@@ -78,8 +78,28 @@ setup() {
   printf '%s' "$run" | grep -q 'git status --porcelain CHANGELOG.md'
   if printf '%s' "$run" | grep -q 'git diff --quiet'; then false; fi
   printf '%s' "$run" | grep -q 'git switch -C'
-  printf '%s' "$run" | grep -q 'force-with-lease'
+  printf '%s' "$run" | grep -q 'git push --force origin "\$branch"'
   printf '%s' "$run" | grep -q 'gh pr list --head'
+}
+
+@test "changelog workflow: push succeeds when the branch exists remotely without a tracking ref" {
+  local push tmp
+  push="$(yq '.. | select(has("run")) | .run' .github/workflows/changelog.yml | grep -E '^ *git push ')"
+  [ -n "$push" ]
+  tmp="$(mktemp -d)"
+  git init -q --bare -b main "$tmp/remote.git"
+  git clone -q "$tmp/remote.git" "$tmp/seed" 2>/dev/null
+  git -C "$tmp/seed" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
+  git -C "$tmp/seed" push -q origin HEAD:main
+  git -C "$tmp/seed" -c user.name=t -c user.email=t@t commit -q --allow-empty -m old
+  git -C "$tmp/seed" push -q origin HEAD:refs/heads/changelog/v1.0.0
+  # like actions/checkout: only the default branch, no origin/changelog/* ref
+  git clone -q --single-branch --branch main "$tmp/remote.git" "$tmp/work"
+  git -C "$tmp/work" switch -q -C changelog/v1.0.0
+  git -C "$tmp/work" -c user.name=t -c user.email=t@t commit -q --allow-empty -m new
+  (cd "$tmp/work" && branch=changelog/v1.0.0 && eval "$push")
+  [ "$(git -C "$tmp/remote.git" rev-parse refs/heads/changelog/v1.0.0)" = "$(git -C "$tmp/work" rev-parse HEAD)" ]
+  rm -rf "$tmp"
 }
 
 @test "no run: block interpolates inputs or event data" {
