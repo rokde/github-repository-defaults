@@ -67,6 +67,21 @@ setup() {
   [ "$(yq '.permissions."pull-requests"' .github/workflows/dependabot-auto-merge.yml)" = write ]
 }
 
+@test "changelog workflow: creates a missing file, sees untracked, is re-run safe" {
+  local run
+  run="$(yq '.. | select(has("run")) | .run' .github/workflows/changelog.yml)"
+  yq '.jobs.changelog.steps[] | select(.uses != null) | .uses' .github/workflows/changelog.yml | grep -q 'changelog-updater-action'
+  # file is created before the updater step runs
+  [ "$(yq '.jobs.changelog.steps | to_entries | .[] | select(.value.run != null and (.value.run | contains("Changelog"))) | .key' .github/workflows/changelog.yml)" -lt \
+    "$(yq '.jobs.changelog.steps | to_entries | .[] | select(.value.uses != null and (.value.uses | contains("changelog-updater"))) | .key' .github/workflows/changelog.yml)" ]
+  printf '%s' "$run" | grep -q "\[ -f CHANGELOG.md \] || printf '# Changelog"
+  printf '%s' "$run" | grep -q 'git status --porcelain CHANGELOG.md'
+  if printf '%s' "$run" | grep -q 'git diff --quiet'; then false; fi
+  printf '%s' "$run" | grep -q 'git switch -C'
+  printf '%s' "$run" | grep -q 'force-with-lease'
+  printf '%s' "$run" | grep -q 'gh pr list --head'
+}
+
 @test "no run: block interpolates inputs or event data" {
   local f bad=""
   for f in $FILES; do

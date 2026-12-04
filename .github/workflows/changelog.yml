@@ -39,6 +39,8 @@ jobs:
             gh release view "$TAG" --json body --jq .body
             echo "$delim"
           } >>"$GITHUB_OUTPUT"
+      - name: Create the changelog when missing
+        run: "[ -f CHANGELOG.md ] || printf '# Changelog\\n' > CHANGELOG.md"
       - uses: stefanzweifel/changelog-updater-action@f7c43fed0c8760b25199be6eae5c28fc22830ec6 # v1.13.3
         with:
           latest-version: ${{ inputs.tag }}
@@ -54,13 +56,16 @@ jobs:
           [ -n "$user_id" ] || { echo "cannot resolve user id of ${APP_SLUG}[bot]" >&2; exit 1; }
           git config user.name "${APP_SLUG}[bot]"
           git config user.email "${user_id}+${APP_SLUG}[bot]@users.noreply.github.com"
-          git diff --quiet CHANGELOG.md && { echo "No changelog change"; exit 0; }
+          [ -z "$(git status --porcelain CHANGELOG.md)" ] && { echo "No changelog change"; exit 0; }
           branch="changelog/$TAG"
-          git switch -c "$branch"
+          git switch -C "$branch"
           git add CHANGELOG.md
           git commit -m "docs: update changelog for $TAG"
-          git push origin "$branch"
-          url="$(gh pr create --base "$BASE" --head "$branch" \
-            --title "docs: update changelog for $TAG" \
-            --body "Automated changelog update for $TAG.")"
+          git push --force-with-lease origin "$branch"
+          url="$(gh pr list --head "$branch" --state open --json url --jq '.[0].url // empty')"
+          if [ -z "$url" ]; then
+            url="$(gh pr create --base "$BASE" --head "$branch" \
+              --title "docs: update changelog for $TAG" \
+              --body "Automated changelog update for $TAG.")"
+          fi
           gh pr merge --auto --squash "$url" || gh pr merge --squash "$url"
