@@ -81,3 +81,42 @@ setup() {
   [ "$status" -eq 2 ]
   [[ "$output" == *usage* ]]
 }
+
+@test "api 204 with empty body gives status 204 and empty output" {
+  fixture api_-X_DELETE_repos_o_r_thing '' 204
+  run api -X DELETE repos/o/r/thing
+  [ "$output" = "" ]
+  api -X DELETE repos/o/r/thing >/dev/null
+  [ "$API_STATUS" = "204" ]
+}
+
+@test "api transport error (no output, exit 1) gives status 000" {
+  fixture api_repos_o_down '' 000
+  api repos/o/down >"$BATS_TEST_TMPDIR/body"
+  [ "$API_STATUS" = "000" ]
+  [ ! -s "$BATS_TEST_TMPDIR/body" ]
+}
+
+@test "fake gh treats -f fields and attached -XPATCH as writes" {
+  run gh api repos/o/r -f name=x --include
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf 'HTTP/2.0 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nX-Github-Request-Id: FAKE:0000\r\n\r\n{}')" ]
+  run gh api -XPATCH repos/o/r
+  [ "$status" -eq 0 ]
+  [ "$output" = "{}" ]
+}
+
+@test "fake gh copies --input file content" {
+  echo '{"b":2}' >"$BATS_TEST_TMPDIR/body.json"
+  gh api -X PUT repos/o/r --input "$BATS_TEST_TMPDIR/body.json" >/dev/null
+  grep -q '{"b":2}' "$FAKE_GH_LOG.stdin"
+}
+
+@test "api stashes stderr and skips files without DEFAULTS_CACHE" {
+  fixture api_repos_o_missing '{}' 404
+  api repos/o/missing >/dev/null
+  [ -f "$DEFAULTS_CACHE/last_stderr" ]
+  unset DEFAULTS_CACHE
+  api repos/o/missing >/dev/null
+  [ "$API_STATUS" = "404" ]
+}

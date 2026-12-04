@@ -13,10 +13,14 @@
 # Missing fixture: write calls (-X/--method other than GET, or --input) get "{}" 200;
 # reads exit 99 with the wanted name on stderr.
 #
-# Behaviour: with --include/-i, prints "HTTP/2.0 <status>" + blank line before the
-# body. Status >= 400 exits 1 (like real gh). Every call is appended, full argv on
-# one line, to $FAKE_GH_LOG. For `--input -`, stdin is appended to "$FAKE_GH_LOG.stdin"
-# (one request body per call, terminated by a line "---").
+# Behaviour: with --include/-i, prints "HTTP/2.0 <status> <reason>", Content-Type and
+# X-Github-Request-Id headers (CRLF), a blank line, then the body. Status >= 400 exits 1
+# (like real gh). Status 000 simulates a transport error: no output at all, exit 1.
+# Every call is appended, full argv on one line, to $FAKE_GH_LOG.
+# Request bodies go to "$FAKE_GH_LOG.stdin" (one per call, terminated by a line "---"):
+# `--input -` copies stdin, `--input <file>` copies that file.
+# Writes: -X/--method other than GET (also attached -XPATCH), -f/-F/--field/--raw-field
+# (gh implies POST), --input.
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 log="${FAKE_GH_LOG:-/dev/null}"
@@ -25,24 +29,31 @@ printf '%s\n' "$*" >>"$log"
 
 include=0
 write=0
-want_stdin=0
+input_arg=""
 keep=()
 prev=""
 for a in "$@"; do
   case "$a" in
     --include | -i) include=1; prev="$a"; continue ;;
-    --input) want_stdin=1; write=1 ;;
+    -f | -F | --field | --raw-field | -f?* | -F?* | --field=* | --raw-field=*) write=1 ;;
+    -X?*) [ "${a#-X}" != GET ] && write=1 ;;
     --method=*) [ "${a#--method=}" != GET ] && write=1 ;;
   esac
   case "$prev" in
     -X | --method) [ "$a" != GET ] && write=1 ;;
+    --input) input_arg="$a" ;;
   esac
+  [ "$a" = --input ] && write=1
   prev="$a"
   keep+=("$a")
 done
 
-if [ "$want_stdin" = 1 ]; then
-  { cat; printf '\n---\n'; } >>"$log.stdin"
+if [ -n "$input_arg" ]; then
+  if [ "$input_arg" = - ]; then
+    { cat; printf '\n---\n'; } >>"$log.stdin"
+  else
+    { cat "$input_arg"; printf '\n---\n'; } >>"$log.stdin"
+  fi
 fi
 
 name="$(printf '%s' "${keep[*]}" | LC_ALL=C sed 's/[^A-Za-z0-9._-]/_/g; s/__*/_/g')"
@@ -69,9 +80,20 @@ else
   [ -f "${file%.json}.status" ] && status="$(tr -d ' \n' <"${file%.json}.status")"
 fi
 
-if [ "$include" = 1 ]; then
-  printf 'HTTP/2.0 %s\r\n\r\n' "$status"
+if [ "$status" = 000 ]; then
+  exit 1
 fi
-printf '%s\n' "$body"
+case "$status" in
+  200) reason="OK" ;;
+  204) reason="No Content" ;;
+  404) reason="Not Found" ;;
+  403) reason="Forbidden" ;;
+  422) reason="Unprocessable Entity" ;;
+  *) reason="Status" ;;
+esac
+if [ "$include" = 1 ]; then
+  printf 'HTTP/2.0 %s %s\r\nContent-Type: application/json; charset=utf-8\r\nX-Github-Request-Id: FAKE:0000\r\n\r\n' "$status" "$reason"
+fi
+[ -n "$body" ] && printf '%s\n' "$body"
 [ "$status" -ge 400 ] && exit 1
 exit 0

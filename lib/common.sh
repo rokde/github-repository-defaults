@@ -46,20 +46,24 @@ deviation_count() {
   wc -l <"$DEFAULTS_CACHE/deviations" | tr -d ' '
 }
 
-# api <gh api args...>: body on stdout, HTTP status in API_STATUS (and in
-# $DEFAULTS_CACHE/last_status, since $(api ...) runs in a subshell and loses the
-# global). Never fails on 4xx/5xx; a transport error gives status 000.
-# Do not pass --jq/--include: pipe the body to jq instead.
+# api <gh api args...>: body on stdout, HTTP status in API_STATUS. $(api ...) runs in a
+# subshell and loses the global, so the status is also written to
+# $DEFAULTS_CACHE/last_status and gh's stderr to $DEFAULTS_CACHE/last_stderr (both
+# skipped when DEFAULTS_CACHE is unset). Never fails on 4xx/5xx; a transport error
+# (no output) gives status 000.
+# Do NOT pass --paginate, --include or --jq to api: it adds --include itself. For lists
+# call `gh api --paginate` directly; pipe bodies to jq.
 api() {
-  local out status
-  out="$(gh api --include "$@" 2>/dev/null)" || true
+  local out status errfile=/dev/null
+  [ -n "${DEFAULTS_CACHE:-}" ] && errfile="$DEFAULTS_CACHE/last_stderr"
+  out="$(gh api --include "$@" 2>"$errfile")" || true
   status="$(printf '%s\n' "$out" | head -n 1 | tr -d '\r' | awk '{print $2}')"
   case "$status" in
     [0-9][0-9][0-9]) ;;
     *) status=000 ;;
   esac
   API_STATUS="$status"
-  printf '%s\n' "$status" >"${DEFAULTS_CACHE:-/tmp}/last_status" 2>/dev/null || true
+  [ -n "${DEFAULTS_CACHE:-}" ] && printf '%s\n' "$status" >"$DEFAULTS_CACHE/last_status"
   # body = everything after the first blank line (CRLF tolerated)
   printf '%s\n' "$out" | awk 'body { print } /^\r?$/ && !body { body = 1 }'
   return 0

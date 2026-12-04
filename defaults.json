@@ -1,7 +1,20 @@
 {
-  "owners": ["rokde", "donePM", "clonio-dev", "php-script", "notizbereich", "robert-kummer"],
-  "exclude": ["rokde/coffeechain"],
-  "settings_only": ["rokde/beacon-core", "rokde/beacon-dashboard", "rokde/beacon-recorder"],
+  "owners": [
+    "rokde",
+    "donePM",
+    "clonio-dev",
+    "php-script",
+    "notizbereich",
+    "robert-kummer"
+  ],
+  "exclude": [
+    "rokde/coffeechain"
+  ],
+  "settings_only": [
+    "rokde/beacon-core",
+    "rokde/beacon-dashboard",
+    "rokde/beacon-recorder"
+  ],
   "merge": {
     "allow_squash_merge": true,
     "allow_merge_commit": false,
@@ -20,29 +33,66 @@
     "name": "protected-main",
     "target": "~DEFAULT_BRANCH",
     "enforcement": "active",
-    "rules": ["deletion", "non_fast_forward", "required_linear_history", "pull_request", "required_status_checks"],
+    "rules": [
+      "deletion",
+      "non_fast_forward",
+      "required_linear_history",
+      "pull_request",
+      "required_status_checks"
+    ],
     "required_approvals": 0,
     "required_status_check_context": "tests-passed",
-    "bypass": { "actor_type": "RepositoryRole", "role": "Admin", "bypass_mode": "always" }
+    "bypass": {
+      "actor_type": "RepositoryRole",
+      "role": "Admin",
+      "bypass_mode": "always"
+    }
   },
   "dependabot": {
     "interval": "weekly",
-    "labels": ["dependencies"],
+    "labels": [
+      "dependencies"
+    ],
     "cooldown_default_days": 5,
     "groups": {
-      "github-actions": { "patterns": ["*"] },
-      "vite": ["vite", "@vitejs/*", "laravel-vite-plugin", "@tailwindcss/vite", "vitest"]
+      "github-actions": {
+        "patterns": [
+          "*"
+        ]
+      },
+      "vite": {
+        "patterns": [
+          "vite",
+          "@vitejs/*",
+          "laravel-vite-plugin",
+          "@tailwindcss/vite",
+          "vitest"
+        ]
+      }
     },
-    "preserve_keys": ["ignore", "registries", "versioning-strategy", "target-branch", "allow"]
+    "preserve_keys": [
+      "ignore",
+      "registries",
+      "versioning-strategy",
+      "target-branch",
+      "allow"
+    ]
   },
   "funding": {
     "custom": "https://www.paypal.me/rok",
     "buy_me_a_coffee": "robertkummer",
-    "extra": { "clonio-dev": { "github": "clonio-dev" } }
+    "extra": {
+      "clonio-dev": {
+        "github": "clonio-dev"
+      }
+    }
   },
   "pr": {
     "branch": "chore/repository-defaults",
     "title": "chore: apply repository defaults"
   },
-  "app": { "id": null, "slug": null }
+  "app": {
+    "id": null,
+    "slug": null
+  }
 }
