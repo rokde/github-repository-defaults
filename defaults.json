@@ -15,7 +15,8 @@
     "robert-kummer/workshop-InstaPoster",
     "rokde/notes",
     "rokde/jetbrains-ide-settings",
-    "donePM/homebrew-tap"
+    "donePM/homebrew-tap",
+    "clonio-dev/.github"
   ],
   "merge": {
     "allow_squash_merge": true,
