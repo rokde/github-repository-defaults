@@ -170,7 +170,12 @@ Einheitliche Dateinamen in `.github/workflows/`:
   - In Orgs liegen sie als Org-Secrets (bzw. Variable für die ID).
   - Bei rokde (Benutzerkonto, keine Account-Secrets) liegen sie als Repo-Secrets. Das Skript setzt sie.
   - Ob Org-Secrets auf Free auch private Repos erreichen, prüft der Builder. Wenn nicht, auch dort Repo-Secrets.
-- Das Anlegen der App und das Erzeugen des Private Keys macht Robert selbst in der GitHub-Oberfläche. Das Skript nimmt den Key aus einer lokalen Datei oder Umgebungsvariable entgegen und speichert ihn nie im Repo.
+- Das Werkzeug führt durch das Anlegen der App und durch das Aufnehmen eines weiteren Accounts. Das soll sich später für neue Orgs oder User wiederholen lassen (Wunsch von Robert, 2026-12-04):
+  - `bin/defaults app create` nutzt den Manifest-Flow von GitHub. Das Skript öffnet eine Seite, auf der die App mit Name, Rechten und ohne Webhook schon vorausgefüllt ist. Robert klickt nur „Create GitHub App“ und fügt den Code aus der Adresszeile ein. Das Skript tauscht den Code gegen App-ID, Slug und Private Key. Die App ist öffentlich installierbar, damit sie auf allen Accounts geht. Sie ist nicht im Marketplace.
+  - `bin/defaults owner add <owner>` nimmt einen Account in die Konfiguration auf. Es prüft, ob die App dort installiert ist. Fehlt sie, gibt es den Installationslink aus und beendet sich. Danach setzt es die Secrets, legt FUNDING an und nennt den nächsten Befehl.
+  - `check` meldet pro Account, wenn die App oder die Secrets fehlen.
+  - Die README enthält eine Kurzanleitung mit Links für beide Wege, auch für den Fall, dass jemand alles von Hand macht.
+- Der Private Key liegt außerhalb des Repos in `~/.config/github-repository-defaults/app.pem` mit Rechten 600. `$DEFAULTS_APP_KEY_FILE` kann einen anderen Pfad setzen. App-ID und Slug sind nicht geheim und stehen in `defaults.json`. *(Ablageort ist meine Entscheidung.)*
 
 ### 10. Sponsor
 

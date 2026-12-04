@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build `bin/defaults check|apply [owner/repo …]`. It reports and fixes deviations from one repository standard across all active repos of rokde and five orgs, and ships the reusable workflows that standard relies on.
+**Goal:** Build `bin/defaults check|apply [owner/repo …]`, plus `app create` and `owner add <owner>` for guided App setup and onboarding of new accounts. It reports and fixes deviations from one repository standard across all active repos of rokde and five orgs, and ships the reusable workflows that standard relies on.
 
 **Architecture:**
 - Bash entry point that sources one focused library file per area of the standard.
@@ -50,7 +50,8 @@
   - `dependabot/fetch-metadata` v3.1.0
   - `stefanzweifel/changelog-updater-action` v1.13.3
 - `check` output line format: `<owner/repo>\t<area>\t<message>`. Exit code is 1 when any deviation is found, 0 otherwise.
-- Never store a private key in the repo. The App key comes from `$DEFAULTS_APP_KEY_FILE`, the App ID from `$DEFAULTS_APP_ID`.
+- Never store a private key in the repo. Key file: `$DEFAULTS_APP_KEY_FILE`, default `~/.config/github-repository-defaults/app.pem` (mode 600). App ID and slug live in `defaults.json` under `app` (not secret).
+- Secret / variable names in GitHub: secret `DEFAULTS_APP_PRIVATE_KEY`, variable `DEFAULTS_APP_ID`.
 
 ## Review Focus
 
@@ -406,24 +407,73 @@ Rules:
 - [ ] **Step 4:** Run `make test` (= `bats tests/ && shellcheck bin/defaults lib/*.sh`). Expected: PASS.
 - [ ] **Step 5:** Commit with `feat: add check and apply commands`.
 
-### Task 12: Rollout (with Robert)
+### Task 12: App setup and owner onboarding
+
+The commands that guide Robert through creating the App and through adding another org or user later. They must be repeatable for every new account.
+
+**Files:**
+- Create: `lib/app.sh`, `lib/owner.sh`, `templates/app-manifest.json`, `tests/app.bats`, `tests/owner.bats`
+- Modify: `bin/defaults` (new subcommands), `lib/funding.sh` (none, consumed only), `README.md`
+
+**Interfaces:**
+- Consumes: `config`, `api`, `report`, `info`, `funding_apply`, `repos_in_scope`
+- Produces:
+  - `app_manifest_json`: prints the manifest from `templates/app-manifest.json`
+    - name `repository-defaults-<owner of this repo>`, `url` = this repo's GitHub URL
+    - `hook_attributes.active=false`
+    - `redirect_url` = this repo's GitHub URL
+    - `public=true` (installable on other accounts; not listed in the Marketplace)
+    - `default_permissions`: `contents: write`, `pull_requests: write`, `metadata: read`
+  - `app_create`:
+    1. Refuses if `defaults.json .app.id` is set or the key file exists, unless `--force` is given.
+    2. Writes an HTML page with an auto-submitting form (`POST https://github.com/settings/apps/new`, field `manifest`) to a temp file and opens it (`open` on macOS, otherwise prints the path).
+    3. Prompts: "Paste the code= value or the whole URL from the address bar".
+    4. Extracts the code and calls `POST app-manifests/{code}/conversions`.
+    5. Writes `pem` to the key file with mode 600, and `id`, `slug` to `defaults.json .app`.
+    6. Prints the install URL `https://github.com/apps/<slug>/installations/new` and the next command `bin/defaults owner add <owner>`.
+  - `app_jwt`: prints an RS256 JWT for the App (iat −60 s, exp +9 min), signed with `openssl dgst -sha256 -sign <keyfile>`, base64url without padding
+  - `app_installation_id <owner>`: prints the ID, or nothing when the App is not installed. Uses `GET orgs/{o}/installation` or `users/{u}/installation` with the JWT as bearer.
+  - `owner_add <owner>`:
+    1. Adds the owner to `defaults.json .owners` (idempotent, sorted).
+    2. If `app_installation_id` is empty: prints the install URL and "rerun `bin/defaults owner add <owner>` afterwards", and exits 3.
+    3. Org: `gh secret set DEFAULTS_APP_PRIVATE_KEY --org <o> --visibility all < keyfile` and `gh variable set DEFAULTS_APP_ID --org <o> --visibility all --body <id>`.
+    4. User: prints that secrets are set per repo during `apply`.
+    5. Calls `funding_apply <owner>`.
+    6. Prints `bin/defaults check` filtered to the owner as the next step.
+  - `owner_check <owner>`: reports `app not installed`, `secret DEFAULTS_APP_PRIVATE_KEY missing` and `variable DEFAULTS_APP_ID missing` (orgs only; checked via `GET orgs/{o}/actions/secrets/{name}` and `.../variables/{name}`)
+  - `repo_secrets_apply <repo>`: user-owned repos only. Sets the same secret and variable on the repo when they are missing. Called by `apply` in Task 11's order before `files`.
+- `bin/defaults` subcommands: `app create [--force]`, `owner add <owner>`. `check` and `apply` call `owner_check` per owner before the repo loop (Task 11 order: owners, funding, repos).
+
+- [ ] **Step 1: Write the failing tests:**
+  - `app_manifest_json | jq .default_permissions` equals the three permissions; `.public` is `true`; `.hook_attributes.active` is `false`
+  - `app_create` with the code given as full URL `https://github.com/rokde/github-repository-defaults?code=abc123` calls `app-manifests/abc123/conversions`; the key file has mode 600; `defaults.json .app` has `id` and `slug`
+  - `app_create` with an existing `.app.id` and no `--force` → exits 1, no API call
+  - `app_jwt` with a test key from `tests/fixtures/test-app.pem` (generated with `openssl genrsa 2048`, test-only) produces three dot-separated parts, and the payload's `iss` is the App ID
+  - `owner_add neworg` when not installed → prints the install URL, exits 3, `neworg` is in `.owners`
+  - `owner_add neworg` when installed → `gh secret set … --org neworg` and `gh variable set … --org neworg` in the log, then funding calls
+  - `owner_add neworg` twice → `.owners` contains `neworg` once
+  - `owner_check` with a 404 for the secret → one report line
+- [ ] **Step 2:** Run `bats tests/app.bats tests/owner.bats`. Expected: FAIL.
+- [ ] **Step 3: Implement.** Read the code from stdin, so tests can pipe it. Never echo the key or the JWT.
+- [ ] **Step 4:** Add a README section "Neuen Account aufnehmen / App einrichten" in German, short form:
+  - First time: `bin/defaults app create`, install via the printed link, `bin/defaults owner add <owner>` per account.
+  - New org or user later: create the org (link `https://github.com/account/organizations/new?plan=free`), install the App (link `https://github.com/apps/<slug>/installations/new`), `bin/defaults owner add <owner>`, `bin/defaults apply`.
+  - Manual fallback with links: App settings `https://github.com/settings/apps/<slug>`, generate a key there, org secrets `https://github.com/organizations/<o>/settings/secrets/actions`, docs on the manifest flow `https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest`.
+  - Where the key lives, and how to rotate it (generate a new key, replace the file, rerun `owner add` per org).
+- [ ] **Step 5:** Run `make test`. Expected: PASS.
+- [ ] **Step 6:** Commit with `feat: guide app creation and owner onboarding`.
+
+### Task 13: Rollout (with Robert)
 
 Operational, no code. Each outward step needs Robert's go-ahead in chat.
 
 - [ ] **Step 1:** Create the GitHub repo and push: `gh repo create rokde/github-repository-defaults --public --source . --push`. Verify that CI is green.
-- [ ] **Step 2:** Robert creates the GitHub App with these settings:
-  - permissions: contents write, pull requests write, metadata read
-  - no webhook
-  - installed on all six accounts, all repos
-
-  He generates a key and keeps it outside the repo. Then set the secrets:
-  - orgs: `gh secret set DEFAULTS_APP_PRIVATE_KEY --org <o> --visibility all` and `gh variable set DEFAULTS_APP_ID --org <o> --visibility all`
-  - rokde repos: the same per repo
-  - private org repos: verify that an org secret reaches them on Free. If not, set repo secrets there too, and note it in the README.
-- [ ] **Step 3:** Run `bin/defaults check > check-2026-12-04.txt` and walk through the result with Robert.
-- [ ] **Step 4:** Run `bin/defaults apply rokde/laravel-pergament`. Review the PR, merge it, then run `bin/defaults apply rokde/laravel-pergament` again (gated settings). Run `check` on it. Expected: no deviations.
-- [ ] **Step 5:** Run `bin/defaults apply` for the rest. Robert reviews and merges the PRs. Rerun `apply` for gated settings.
-- [ ] **Step 6:** Manual follow-ups, one at a time:
+- [ ] **Step 2:** Robert runs `bin/defaults app create` and installs the App on all six accounts (all repos) via the printed link.
+- [ ] **Step 3:** Run `bin/defaults owner add <owner>` for each of the six owners. Verify on one private org repo that the org secret reaches it on Free. If not, extend `repo_secrets_apply` to private org repos and note it in the README.
+- [ ] **Step 4:** Run `bin/defaults check > check-2026-12-04.txt` and walk through the result with Robert.
+- [ ] **Step 5:** Run `bin/defaults apply rokde/laravel-pergament`. Review the PR, merge it, then run `bin/defaults apply rokde/laravel-pergament` again (gated settings). Run `check` on it. Expected: no deviations.
+- [ ] **Step 6:** Run `bin/defaults apply` for the rest. Robert reviews and merges the PRs. Rerun `apply` for gated settings.
+- [ ] **Step 7:** Manual follow-ups, one at a time:
   - the ci `manual` repos
   - wire the changelog into the release workflows of donepm, nudged and clonio-cli
   - delete the foreign rulesets that were reported
