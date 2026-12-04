@@ -1,0 +1,11 @@
+.github/workflows/ci.yml
+composer.json
+package.json
+Dockerfile
+README.md
+packages/core/package.json
+packages/recorder/package.json
+packages/dashboard/composer.json
+packages/dashboard/package.json
+packages/dashboard/vendor/x/composer.json
+packages/dashboard/node_modules/y/package.json

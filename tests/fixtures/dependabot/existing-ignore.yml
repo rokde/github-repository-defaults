@@ -1,0 +1,19 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: daily
+    ignore:
+      # keep tailwind on v3
+      - dependency-name: tailwindcss
+        versions: ['>=4']
+    target-branch: develop
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    ignore:
+      - dependency-name: eslint
+        update-types: ["version-update:semver-major"]
+    versioning-strategy: increase
