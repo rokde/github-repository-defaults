@@ -14,7 +14,8 @@
     "robert-kummer/workshop-InstaPoster",
     "rokde/notes",
     "rokde/jetbrains-ide-settings",
-    "donePM/homebrew-tap"
+    "donePM/homebrew-tap",
+    "robert-kummer/media-kit"
   ],
   "merge": {
     "allow_squash_merge": true,
