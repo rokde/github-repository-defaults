@@ -6,6 +6,8 @@ setup_env() {
   export FAKE_GH_LOG="$BATS_TEST_TMPDIR/gh.log"
   export FAKE_GH_FIXTURES="$BATS_TEST_TMPDIR/fixtures"
   export DEFAULTS_CACHE="$BATS_TEST_TMPDIR/cache"
+  # never touch the real App key
+  export DEFAULTS_APP_KEY_FILE="${DEFAULTS_APP_KEY_FILE:-$BATS_TEST_TMPDIR/app.pem}"
   mkdir -p "$FAKE_GH_FIXTURES"
   : >"$FAKE_GH_LOG"
   : >"$FAKE_GH_LOG.stdin"

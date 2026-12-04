@@ -5,7 +5,8 @@ bats_require_minimum_version 1.5.0
 setup() {
   setup_env
   export DEFAULTS_CONFIG="$BATS_TEST_TMPDIR/defaults.json"
-  cp "$REPO_ROOT/defaults.json" "$DEFAULTS_CONFIG"
+  # unconfigured App, independent of the real defaults.json
+  jq '.app = {id: null, slug: null}' "$REPO_ROOT/defaults.json" >"$DEFAULTS_CONFIG"
   export DEFAULTS_APP_KEY_FILE="$BATS_TEST_TMPDIR/keys/app.pem"
   export DEFAULTS_OPEN=true
   # shellcheck source=/dev/null
