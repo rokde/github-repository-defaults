@@ -8,6 +8,7 @@ _PR_BODY="Applies the repository defaults:
 - .github/dependabot.yml
 - workflow actions pinned to commit SHAs
 - test workflow migrated to ci.yml with a tests-passed job
+- README badges updated for the renamed workflow
 - Dependabot auto-merge and changelog callers
 - duplicate FUNDING.yml removed
 

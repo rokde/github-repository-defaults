@@ -178,7 +178,7 @@ compliant_ci_repo() {
   pr_repo
   run bash -c '
     set -e
-    for f in common repos dependabot pinning ci ruleset files pr; do . "$1/lib/$f.sh"; done
+    for f in common repos dependabot pinning ci badges ruleset files pr; do . "$1/lib/$f.sh"; done
     DEFAULTS_CACHE="$2/c0"; common_setup
     files_stage o/pr "$2/w0"
     git -C "$2/w0" add -A

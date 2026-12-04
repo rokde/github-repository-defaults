@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Stage the standard file changes of one repo in a clone. Bash 3.2 compatible.
-# Needs lib/common.sh, repos.sh, dependabot.sh, pinning.sh, ci.sh.
+# Needs lib/common.sh, repos.sh, dependabot.sh, pinning.sh, ci.sh, badges.sh.
 
 # _files_skip <repo>: when files are not managed for this repo, print the info line and
 # succeed (so callers stop). Empty repos have no default_branch in repo_json.
@@ -102,11 +102,20 @@ files_stage() {
   # ci migration
   plan="$(ci_plan "$wf")"
   case "$plan" in
-    "migrate "*) ci_migrate "$wf" "${plan#migrate }" || report "$repo" ci "manual: migration failed" ;;
+    "migrate "*)
+      if ci_migrate "$wf" "${plan#migrate }"; then
+        [ "${plan#migrate }" = ci.yml ] || readme_rename_workflow "$dir" "${plan#migrate }" ci.yml
+      else
+        report "$repo" ci "manual: migration failed"
+      fi
+      ;;
     manual*) report "$repo" ci "manual: ${plan#manual }" ;;
   esac
 
   # callers
+  if [ -f "$wf/update-changelog.yml" ] && readme_references_workflow "$dir" update-changelog.yml; then
+    report "$repo" files "README references removed workflow update-changelog.yml: fix by hand"
+  fi
   rm -f "$wf/update-changelog.yml"
   if [ "$(ci_plan "$wf")" = ok ]; then
     rm -f "$wf/dependabot-auto-merge.yml"

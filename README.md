@@ -100,7 +100,7 @@ Rulesets und Secret Scanning gibt es auf Free für private Repos nicht. Das Tool
 ## Reihenfolge in `apply`
 
 1. Einstellungen, die nichts brechen können, sofort.
-2. Datei-PR (Workflows, SHA-Pins, `dependabot.yml`, `ci.yml`-Migration) auf dem Branch `chore/repository-defaults`.
+2. Datei-PR (Workflows, SHA-Pins, `dependabot.yml`, `ci.yml`-Migration) auf dem Branch `chore/repository-defaults`. README-Badges, die auf eine umbenannte Workflow-Datei zeigen, werden im selben PR angepasst.
 3. Abhängige Einstellungen erst, wenn ein späteres `apply` die Dateien auf main sieht: `sha_pinning_required` erst ohne Tag-Referenzen, der Pflicht-Check `tests-passed` erst mit passender `ci.yml`. Bis dahin meldet `check` „waiting for PR #n“.
 
 ## Manuelle Fälle

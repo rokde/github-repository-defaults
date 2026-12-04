@@ -7,7 +7,7 @@ setup() {
   setup_env
   export DEFAULTS_CONFIG="$BATS_TEST_TMPDIR/defaults.json"
   jq '.settings_only = ["rokde/beacon-core"]' "$REPO_ROOT/defaults.json" >"$DEFAULTS_CONFIG"
-  for f in common repos dependabot pinning ci ruleset files pr; do
+  for f in common repos dependabot pinning ci badges ruleset files pr; do
     # shellcheck source=/dev/null
     . "$REPO_ROOT/lib/$f.sh"
   done
@@ -199,4 +199,50 @@ changed() { git -C "$W" status --porcelain --no-renames -uall | cut -c4- | sort;
   [ -f "$W/.github/workflows/ci.yml" ]
   [ ! -e "$W/.github/workflows/tests.yml" ]
   [ -f "$W/.github/workflows/dependabot-auto-merge.yml" ]
+}
+
+@test "README badges follow the tests.yml -> ci.yml rename in the staged tree" {
+  src="$BATS_TEST_TMPDIR/src_badge"
+  mkdir -p "$src/.github/workflows"
+  cp "$REPO_ROOT/tests/fixtures/ci/tests.yml" "$src/.github/workflows/tests.yml"
+  cat >"$src/README.md" <<'MD'
+[![Tests](https://img.shields.io/github/actions/workflow/status/o/badge/tests.yml?branch=main)](https://github.com/o/badge/actions/workflows/tests.yml?query=branch%3Amain)
+MD
+  mkbare o/badge "$src"; repo_fx o/badge
+  stage o/badge "$W"
+  grep -q 'o/badge/ci.yml?branch=main' "$W/README.md"
+  grep -q 'actions/workflows/ci.yml?query' "$W/README.md"
+  if grep -q 'tests.yml' "$W/README.md"; then false; fi
+  run changed
+  [[ "$output" == *README.md* ]]
+}
+
+@test "README untouched when ci migration is not possible" {
+  src="$BATS_TEST_TMPDIR/src_badge2"
+  mkdir -p "$src/.github/workflows"
+  cp "$REPO_ROOT/tests/fixtures/ci/phpstan.yml" "$src/.github/workflows/phpstan.yml"
+  cp "$REPO_ROOT/tests/fixtures/ci/tests.yml" "$src/.github/workflows/tests.yml"
+  printf '[t](.github/workflows/tests.yml)\n' >"$src/README.md"
+  mkbare o/badge2 "$src"; repo_fx o/badge2
+  run files_stage o/badge2 "$W"
+  grep -q '(.github/workflows/tests.yml)' "$W/README.md"
+}
+
+@test "README referencing removed update-changelog.yml is reported, not rewritten" {
+  src="$BATS_TEST_TMPDIR/src_badge3"
+  mkdir -p "$src/.github/workflows"
+  cp "$REPO_ROOT/tests/fixtures/ci/tests.yml" "$src/.github/workflows/tests.yml"
+  printf 'x\n' >"$src/.github/workflows/update-changelog.yml"
+  printf '[c](https://github.com/o/badge3/actions/workflows/update-changelog.yml/badge.svg)\n' >"$src/README.md"
+  mkbare o/badge3 "$src"; repo_fx o/badge3
+  run files_stage o/badge3 "$W"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'o/badge3\tfiles\tREADME references removed workflow update-changelog.yml: fix by hand'* ]]
+  grep -q 'update-changelog.yml/badge.svg' "$W/README.md"
+}
+
+@test "README without reference to update-changelog.yml is not reported" {
+  plain_repo o/quiet
+  run files_stage o/quiet "$W"
+  [[ "$output" != *"update-changelog"* ]]
 }
