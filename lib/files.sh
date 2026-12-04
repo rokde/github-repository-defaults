@@ -19,14 +19,18 @@ _files_skip() {
 }
 
 # _files_clone <repo> <dir>: shallow clone of the default branch. Returns 1 when the repo
-# is empty (no default branch, or the clone has no HEAD) and 2 when git clone failed;
+# is empty (no default branch, no heads on the remote, or the clone has no HEAD) and 2 when git clone failed;
 # nothing is left in dir in both cases.
 _files_clone() {
-  local repo="$1" dir="$2" branch
+  local repo="$1" dir="$2" branch url heads
   branch="$(repo_json "$repo" | jq -r '.default_branch // empty')"
   [ -n "$branch" ] || return 1
+  url="${DEFAULTS_GIT_BASE:-https://github.com}/$repo.git"
+  # a repo without commits still reports a default_branch: ask the remote first
+  heads="$(git ls-remote --heads "$url" 2>/dev/null)" || return 2
+  [ -n "$heads" ] || return 1
   rm -rf "$dir"
-  if ! git clone -q --depth 1 --branch "$branch" "${DEFAULTS_GIT_BASE:-https://github.com}/$repo.git" "$dir" >/dev/null 2>&1; then
+  if ! git clone -q --depth 1 --branch "$branch" "$url" "$dir" >/dev/null 2>&1; then
     rm -rf "$dir"
     return 2
   fi

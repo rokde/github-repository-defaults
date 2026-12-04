@@ -178,3 +178,13 @@ gated_repo() { # <workflow-content-file>
   [ "$output" = $'o/gone\tactions\tclone failed: skipped' ]
   [ "$(deviation_count)" -eq 1 ]
 }
+
+@test "gated: default_branch set but remote has no commits: empty, info, no deviation" {
+  mkdir -p "$DEFAULTS_GIT_BASE/o"
+  git init -q --bare "$DEFAULTS_GIT_BASE/o/hollow.git"
+  repo_fx o/hollow
+  run gated_apply o/hollow
+  [ "$output" = $'o/hollow\tactions\tempty: skipped' ]
+  [ "$(deviation_count)" -eq 0 ]
+  [ "$(gh_calls | wc -l | tr -d ' ')" -eq 1 ]
+}
