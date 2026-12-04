@@ -99,6 +99,14 @@ O='api_--paginate_orgs_acme_repos_per_page_100_type_all'
   ! is_settings_only rokde/other
 }
 
+@test "is_settings_only: every <owner>/.github repo, whatever the list says" {
+  jq '.settings_only = []' "$DEFAULTS_CONFIG" >"$DEFAULTS_CONFIG.n" && mv "$DEFAULTS_CONFIG.n" "$DEFAULTS_CONFIG"
+  is_settings_only rokde/.github
+  is_settings_only notizbereich/.github
+  ! is_settings_only rokde/.github-tools
+  ! is_settings_only rokde/github
+}
+
 @test "failed owner listing is reported as deviation and other owners continue" {
   fixture "$O" '{"message":"Forbidden"}' 403
   set_repos "$U" "$(entry rokde/a)"

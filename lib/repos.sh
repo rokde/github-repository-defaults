@@ -25,9 +25,9 @@ repo_json() {
   cat "$f"
 }
 
-# is_settings_only <owner/repo>: true for the settings-only list.
+# is_settings_only <owner/repo>: true for every <owner>/.github repo and the settings-only list.
 is_settings_only() {
-  _in_config_list settings_only "$1"
+  [ "${1#*/}" = .github ] || _in_config_list settings_only "$1"
 }
 
 # _in_config_list <key> <value>: true when defaults.json .<key> contains value.
