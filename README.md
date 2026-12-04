@@ -109,4 +109,25 @@ Rulesets und Secret Scanning gibt es auf Free für private Repos nicht. Das Tool
 
 ## Neue Organisation oder neuen User aufnehmen
 
-folgt
+**Erstmalig (App einrichten):**
+
+1. `bin/defaults app create`: öffnet die Manifest-Seite, danach `code=` oder die ganze URL aus der Adresszeile einfügen. Das legt die App an, speichert den Key und trägt `app.id`/`app.slug` in `defaults.json` ein.
+2. App über den ausgegebenen Link installieren: `https://github.com/apps/<slug>/installations/new`.
+3. Pro Account `bin/defaults owner add <owner>`.
+
+**Später ein neuer Account:**
+
+1. Organisation anlegen (falls nötig): <https://github.com/account/organizations/new?plan=free>
+2. App installieren: `https://github.com/apps/<slug>/installations/new`
+3. `bin/defaults owner add <owner>` (nimmt den Owner auf, setzt Secret und Variable der Org, wendet FUNDING an; ohne Installation Abbruch mit Exit 3 und erneuter Aufruf danach)
+4. `bin/defaults apply`
+
+Bei User-Accounts gibt es keine Org-Secrets: `apply` setzt `DEFAULTS_APP_PRIVATE_KEY` und `DEFAULTS_APP_ID` pro Repo.
+
+**Manueller Fallback:**
+
+- App-Einstellungen: `https://github.com/settings/apps/<slug>` (dort einen Key generieren)
+- Org-Secrets: `https://github.com/organizations/<o>/settings/secrets/actions`
+- Doku zum Manifest-Flow: <https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest>
+
+**Key:** liegt in `~/.config/github-repository-defaults/app.pem` (Rechte 600, oder `DEFAULTS_APP_KEY_FILE`). Rotation: in den App-Einstellungen einen neuen Key generieren, die Datei ersetzen und `bin/defaults owner add <owner>` pro Org erneut ausführen; User-Repos bekommen das neue Secret nicht automatisch, weil `apply` vorhandene Secrets nicht überschreibt (Secret vorher löschen).

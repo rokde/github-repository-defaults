@@ -13,8 +13,16 @@ setup() {
   . "$REPO_ROOT/lib/common.sh"
   # shellcheck source=/dev/null
   . "$REPO_ROOT/lib/ruleset.sh"
+  # shellcheck source=/dev/null
+  . "$REPO_ROOT/lib/app.sh"
   CLI="$REPO_ROOT/bin/defaults"
   unset DEFAULTS_CACHE
+  # a created and installed App (generated test key), org secret and variable present
+  app_env
+  fixture api_users_o '{"type":"Organization"}'
+  jwt_fixture orgs/o/installation '{"id":9}'
+  fixture api_orgs_o_actions_secrets_DEFAULTS_APP_PRIVATE_KEY '{}'
+  fixture api_orgs_o_actions_variables_DEFAULTS_APP_ID '{}'
   fixture api_user '{"login":"me"}'
   fixture api_repos_o_.github '{"name":".github"}'
   fixture api_repos_o_.github_contents_.github_FUNDING.yml \
@@ -196,4 +204,77 @@ compliant_ci_repo() {
   run "$CLI" check o/pr
   [ "$status" -eq 1 ]
   [[ "$output" == *$'o/pr\truleset\tprotected-main: differs'* ]]
+}
+
+@test "check: no app yet reports one line and makes no JWT or owner calls" {
+  bare_plain ok
+  api_fx ok
+  listing ok
+  jq '.app.id = null' "$DEFAULTS_CONFIG" >"$DEFAULTS_CONFIG.t" && mv "$DEFAULTS_CONFIG.t" "$DEFAULTS_CONFIG"
+  run "$CLI" check
+  [ "$status" -eq 1 ]
+  [ "$(printf '%s\n' "$output" | grep -c "app: not created\|	app	")" -eq 1 ]
+  [[ "$output" == *$'-\tapp\tnot created (run bin/defaults app create)'* ]]
+  [ "${lines[${#lines[@]}-1]}" = "1 repos, 1 deviations, 0 skipped" ]
+  no_call 'installation'
+  no_call 'actions/secrets'
+}
+
+@test "check: missing org secret is reported before the repos" {
+  bare_plain ok
+  api_fx ok
+  listing ok
+  fixture api_orgs_o_actions_secrets_DEFAULTS_APP_PRIVATE_KEY '{}' 404
+  run "$CLI" check
+  [ "$status" -eq 1 ]
+  [[ "$output" == "o"$'\tsecrets\tsecret DEFAULTS_APP_PRIVATE_KEY missing'* ]]
+}
+
+@test "check: user-owned repo missing secret and variable are reported" {
+  bare_plain ok
+  api_fx ok '.owner.type="User"'
+  jq '.settings_only = []' "$DEFAULTS_CONFIG" >"$DEFAULTS_CONFIG.t" && mv "$DEFAULTS_CONFIG.t" "$DEFAULTS_CONFIG"
+  fixture api_repos_o_ok_pulls_head_o_chore_repository-defaults_state_open '[]'
+  fixture api_repos_o_ok_actions_secrets_DEFAULTS_APP_PRIVATE_KEY '{}' 404
+  fixture api_repos_o_ok_actions_variables_DEFAULTS_APP_ID '{}' 404
+  run "$CLI" check o/ok
+  [ "$status" -eq 1 ]
+  [[ "$output" == *$'o/ok\tsecrets\tsecret DEFAULTS_APP_PRIVATE_KEY missing'* ]]
+  [[ "$output" == *$'o/ok\tsecrets\tvariable DEFAULTS_APP_ID missing'* ]]
+}
+
+@test "apply: user-owned repo gets the secret and variable set" {
+  bare_plain ok
+  api_fx ok '.owner.type="User"'
+  jq '.settings_only = []' "$DEFAULTS_CONFIG" >"$DEFAULTS_CONFIG.t" && mv "$DEFAULTS_CONFIG.t" "$DEFAULTS_CONFIG"
+  fixture api_repos_o_ok_pulls_head_o_chore_repository-defaults_state_open '[]'
+  fixture api_repos_o_ok_actions_secrets_DEFAULTS_APP_PRIVATE_KEY '{}' 404
+  fixture api_repos_o_ok_actions_variables_DEFAULTS_APP_ID '{}' 404
+  fixture secret_set_DEFAULTS_APP_PRIVATE_KEY_--repo_o_ok '{}'
+  fixture variable_set_DEFAULTS_APP_ID_--repo_o_ok_--body_4242 '{}'
+  fixture api_repos_o_ok_rulesets '[]'
+  run "$CLI" apply o/ok
+  gh_calls | grep -q 'secret set DEFAULTS_APP_PRIVATE_KEY --repo o/ok'
+  gh_calls | grep -q 'variable set DEFAULTS_APP_ID --repo o/ok --body 4242'
+}
+
+@test "settings-only user repo gets no secret calls" {
+  bare_plain ok
+  api_fx ok '.owner.type="User"'
+  run "$CLI" check o/ok
+  no_call 'repos/o/ok/actions/secrets'
+}
+
+@test "organization repos get no per-repo secret calls" {
+  bare_plain ok
+  api_fx ok
+  run "$CLI" check o/ok
+  no_call 'repos/o/ok/actions/secrets'
+}
+
+@test "app and owner subcommands: usage errors exit 2" {
+  run "$CLI" app
+  [ "$status" -eq 2 ]
+  run "$CLI" owner
+  [ "$status" -eq 2 ]
 }

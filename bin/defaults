@@ -11,7 +11,7 @@ for f in "$DEFAULTS_ROOT"/lib/*.sh; do
 done
 
 usage() {
-  printf 'usage: defaults <check|apply> [repo...]\n' >&2
+  printf 'usage: defaults <check|apply> [repo...]\n       defaults app create [--force]\n       defaults owner add <owner>\n' >&2
 }
 
 PRS=""
@@ -56,6 +56,10 @@ run_repo() {
     return 0
   fi
   "settings_$mode" "$repo"
+  if [ "$APP_READY" = 1 ] && ! is_settings_only "$repo" &&
+    [ "$(printf '%s' "$json" | jq -r '.owner.type // empty')" = User ]; then
+    "repo_secrets_$mode" "$repo"
+  fi
   if [ "$mode" = apply ]; then apply_files "$repo"; else files_check "$repo"; fi
   _gated "$repo" "$mode"
   if [ "$GATED_CI_READY" = 1 ]; then
@@ -70,6 +74,18 @@ main() {
   trap common_cleanup EXIT
   local cmd="${1:-}" mode owner repo repos="" n=0 skipped=0 m
   case "$cmd" in
+    app)
+      [ "${2:-}" = create ] || { usage; return 2; }
+      shift 2
+      app_create "$@"
+      return $?
+      ;;
+    owner)
+      [ "${2:-}" = add ] || { usage; return 2; }
+      shift 2
+      owner_add "$@"
+      return $?
+      ;;
     check | apply) mode="$cmd" ;;
     *)
       usage
@@ -77,7 +93,16 @@ main() {
       ;;
   esac
   shift
+  APP_READY=0
+  app_ready && APP_READY=1
   if [ "$#" -eq 0 ]; then
+    if [ "$APP_READY" = 1 ]; then
+      for owner in $(config '.owners[]'); do
+        owner_check "$owner"
+      done
+    else
+      report - app "not created (run bin/defaults app create)"
+    fi
     for owner in $(config '.owners[]'); do
       "funding_$mode" "$owner"
     done
