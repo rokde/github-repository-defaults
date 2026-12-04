@@ -18,15 +18,19 @@ _files_skip() {
   return 1
 }
 
-# _files_clone <repo> <dir>: shallow clone of the default branch. Fails (nothing left in
-# dir) when the repo has no default branch or nothing to clone.
+# _files_clone <repo> <dir>: shallow clone of the default branch. Returns 1 when the repo
+# is empty (no default branch, or the clone has no HEAD) and 2 when git clone failed;
+# nothing is left in dir in both cases.
 _files_clone() {
   local repo="$1" dir="$2" branch
   branch="$(repo_json "$repo" | jq -r '.default_branch // empty')"
   [ -n "$branch" ] || return 1
   rm -rf "$dir"
-  if ! git clone -q --depth 1 --branch "$branch" "${DEFAULTS_GIT_BASE:-https://github.com}/$repo.git" "$dir" >/dev/null 2>&1 \
-    || ! git -C "$dir" rev-parse -q --verify HEAD >/dev/null 2>&1; then
+  if ! git clone -q --depth 1 --branch "$branch" "${DEFAULTS_GIT_BASE:-https://github.com}/$repo.git" "$dir" >/dev/null 2>&1; then
+    rm -rf "$dir"
+    return 2
+  fi
+  if ! git -C "$dir" rev-parse -q --verify HEAD >/dev/null 2>&1; then
     rm -rf "$dir"
     return 1
   fi
@@ -57,9 +61,14 @@ _files_caller() {
 # files_stage <repo> <workdir>: clone and rewrite the standard files (no commit).
 # Skipped repos leave workdir without a .git.
 files_stage() {
-  local repo="$1" dir="$2" wf plan sha owner tpl f tree
+  local repo="$1" dir="$2" wf plan sha owner tpl f tree rc
   if _files_skip "$repo"; then return 0; fi
-  if ! _files_clone "$repo" "$dir"; then
+  _files_clone "$repo" "$dir"
+  rc=$?
+  if [ "$rc" = 2 ]; then
+    report "$repo" files "clone failed: files skipped"
+    return 0
+  elif [ "$rc" != 0 ]; then
     info "$repo" files "empty: files skipped"
     return 0
   fi

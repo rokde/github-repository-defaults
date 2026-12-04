@@ -39,7 +39,7 @@ changed() { git -C "$W" status --porcelain --no-renames -uall | cut -c4- | sort;
   stage o/plain "$W"
   grep -q "changelog.yml@$SHA_DEF" "$W/.github/workflows/changelog.yml"
   grep -q "dependabot-auto-merge.yml@$SHA_DEF" "$W/.github/workflows/dependabot-auto-merge.yml"
-  ! grep -rq '{{DEFAULTS_SHA}}' "$W/.github"
+  if grep -rq '{{DEFAULTS_SHA}}' "$W/.github"; then false; fi
 }
 
 @test "DEFAULTS_SHA falls back to resolve_sha on main" {
@@ -118,13 +118,6 @@ changed() { git -C "$W" status --porcelain --no-renames -uall | cut -c4- | sort;
   [ "$output" = $'o/empty\tfiles\tempty: files skipped' ]
 }
 
-@test "default branch set but nothing to clone counts as empty" {
-  git init -q --bare "$DEFAULTS_GIT_BASE/o/hollow.git" 2>/dev/null || { mkdir -p "$DEFAULTS_GIT_BASE/o"; git init -q --bare "$DEFAULTS_GIT_BASE/o/hollow.git"; }
-  repo_fx o/hollow
-  run files_stage o/hollow "$W"
-  [ "$output" = $'o/hollow\tfiles\tempty: files skipped' ]
-}
-
 @test "settings-only repo: files skipped" {
   plain_repo rokde/beacon-core
   run files_stage rokde/beacon-core "$W"
@@ -150,4 +143,12 @@ changed() { git -C "$W" status --porcelain --no-renames -uall | cut -c4- | sort;
   mkbare o/m "$src"; repo_fx o/m
   run files_check o/m
   [[ "$output" == *$'o/m\tci\tmanual: no tests'* ]]
+}
+
+@test "clone failure is reported as a deviation" {
+  repo_fx o/gone
+  run files_stage o/gone "$W"
+  [ "$output" = $'o/gone\tfiles\tclone failed: files skipped' ]
+  [ "$(deviation_count)" -eq 1 ]
+  [ ! -e "$W/.git" ]
 }

@@ -62,10 +62,16 @@ pr_open_or_update() {
 
 # _gated <repo> <check|apply>
 _gated() {
-  local repo="$1" mode="$2" dir f n cur unpinned=0 ready_ci=0
+  local repo="$1" mode="$2" dir f n cur unpinned=0 ready_ci=0 rc
   dir="$(_files_tmp)" || return 0
-  if ! _files_clone "$repo" "$dir"; then
-    info "$repo" actions "empty: skipped"
+  _files_clone "$repo" "$dir"
+  rc=$?
+  if [ "$rc" != 0 ]; then
+    if [ "$rc" = 2 ]; then
+      report "$repo" actions "clone failed: skipped"
+    else
+      info "$repo" actions "empty: skipped"
+    fi
     rm -rf "$(dirname "$dir")"
     return 0
   fi
@@ -80,7 +86,11 @@ _gated() {
 
   if [ "$unpinned" = 1 ]; then
     n="$(_pr_find "$repo")"
-    report "$repo" actions "sha_pinning_required: waiting for ${n:+PR #$n}${n:-defaults PR}"
+    if [ -n "$n" ]; then
+      report "$repo" actions "sha_pinning_required: waiting for PR #$n"
+    else
+      report "$repo" actions "sha_pinning_required: waiting for defaults PR"
+    fi
   else
     cur="$(api "repos/$repo/actions/permissions" </dev/null | jq -r '.sha_pinning_required // false' 2>/dev/null)"
     if [ "$cur" != true ]; then

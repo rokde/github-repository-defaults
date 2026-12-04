@@ -48,7 +48,7 @@ make_compliant() {
   [ "$status" -eq 0 ]
   [ -z "$output" ]
   [ "$(git -C "$DEFAULTS_GIT_BASE/o/plain.git" rev-parse --all)" = "$before" ]
-  ! gh_calls | grep -q pulls
+  no_call pulls
 }
 
 @test "existing open PR by us: force-push, no create" {
@@ -62,7 +62,7 @@ make_compliant() {
   run pr_open_or_update o/plain "$W"
   [ "$status" -eq 0 ]
   [ "$output" = 4 ]
-  ! gh_calls | grep -q 'POST'
+  no_call POST
   bare_files o/plain chore/repository-defaults | grep -q '^.github/dependabot.yml$'
 }
 
@@ -74,7 +74,7 @@ make_compliant() {
   run pr_open_or_update o/plain "$W"
   [ "$status" -eq 0 ]
   [ "$output" = $'o/plain\tpr\tpr edited, not touched' ]
-  ! git -C "$DEFAULTS_GIT_BASE/o/plain.git" rev-parse -q --verify refs/heads/chore/repository-defaults
+  if git -C "$DEFAULTS_GIT_BASE/o/plain.git" rev-parse -q --verify refs/heads/chore/repository-defaults; then false; fi
 }
 
 @test "empty and settings-only repos: pr_open_or_update does nothing" {
@@ -83,7 +83,7 @@ make_compliant() {
   [ "$output" = $'o/empty\tfiles\tempty: files skipped' ]
   run pr_open_or_update rokde/beacon-core "$W"
   [ "$output" = $'rokde/beacon-core\tfiles\tfiles skipped (settings only)' ]
-  ! gh_calls | grep -q pulls
+  no_call pulls
 }
 
 # --- gated ---
@@ -101,17 +101,17 @@ gated_repo() { # <workflow-content-file>
   gated_repo "$REPO_ROOT/tests/fixtures/ci/ci-unpinned.yml"
   fixture "$PULLS" '[{"number":9}]'
   run gated_check o/plain
-  [[ "$output" == *$'o/plain\tactions\tsha_pinning_required: waiting for PR #9'* ]]
+  [ "$output" = $'o/plain\tactions\tsha_pinning_required: waiting for PR #9' ]
   run gated_apply o/plain
-  [[ "$output" == *"waiting for PR #9"* ]]
-  ! gh_calls | grep -q 'PUT'
+  [ "$output" = $'o/plain\tactions\tsha_pinning_required: waiting for PR #9' ]
+  no_call PUT
 }
 
 @test "gated: unpinned and no PR says waiting for defaults PR" {
   gated_repo "$REPO_ROOT/tests/fixtures/ci/ci-unpinned.yml"
   fixture "$PULLS" '[]'
   run gated_check o/plain
-  [[ "$output" == *"sha_pinning_required: waiting for defaults PR"* ]]
+  [ "$output" = $'o/plain\tactions\tsha_pinning_required: waiting for defaults PR' ]
 }
 
 @test "gated: all pinned reports off, apply PUTs sha_pinning_required true" {
@@ -123,7 +123,7 @@ gated_repo() { # <workflow-content-file>
   git -C "$src" push -q "$DEFAULTS_GIT_BASE/o/plain.git" HEAD:main
   run gated_check o/plain
   [[ "$output" == *$'o/plain\tactions\tsha_pinning_required: off (want on)'* ]]
-  ! gh_calls | grep -q PUT
+  no_call PUT
   run gated_apply o/plain
   gh_calls | grep -q 'PUT repos/o/plain/actions/permissions --input -'
   gh_bodies | grep -v "^---$" | jq -e -s 'any(.[]; . == {"enabled":true,"allowed_actions":"all","sha_pinning_required":true})' >/dev/null
@@ -135,7 +135,7 @@ gated_repo() { # <workflow-content-file>
   run gated_check o/plain
   [ -z "$output" ]
   run gated_apply o/plain
-  ! gh_calls | grep -q PUT
+  no_call PUT
 }
 
 @test "gated: ci.yml with tests-passed triggers the required check" {
@@ -143,7 +143,7 @@ gated_repo() { # <workflow-content-file>
   fixture "$PULLS" '[]'
   run gated_check o/plain
   [[ "$output" == *$'o/plain\truleset\trequired check tests-passed: ready'* ]]
-  ! gh_calls | grep -q rulesets
+  no_call rulesets
   # apply goes through ruleset_apply (private=false, rulesets listed)
   fixture api_repos_o_plain_rulesets '[]'
   run gated_apply o/plain
@@ -155,7 +155,7 @@ gated_repo() { # <workflow-content-file>
   gated_repo "$REPO_ROOT/tests/fixtures/ci/ci-unpinned.yml"
   fixture "$PULLS" '[]'
   run gated_apply o/plain
-  ! gh_calls | grep -q rulesets
+  no_call rulesets
 }
 
 @test "gated: empty repo skipped, settings-only repo still gated" {
@@ -169,4 +169,12 @@ gated_repo() { # <workflow-content-file>
   fixture api_repos_rokde_beacon-core_actions_permissions '{"sha_pinning_required":false}'
   run gated_check rokde/beacon-core
   [[ "$output" == *"sha_pinning_required: off (want on)"* ]]
+}
+
+@test "gated: clone failure is a deviation, not an info skip" {
+  repo_fx o/gone
+  fixture api_repos_o_gone_actions_permissions '{"sha_pinning_required":false}'
+  run gated_check o/gone
+  [ "$output" = $'o/gone\tactions\tclone failed: skipped' ]
+  [ "$(deviation_count)" -eq 1 ]
 }

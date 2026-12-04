@@ -46,3 +46,11 @@ stage() {
   [ "$status" -eq 0 ]
   [[ "$output" != *"integer expression"* ]]
 }
+
+# no_call <pattern>: fail when a logged gh call matches (safe mid-test, unlike `! cmd`).
+no_call() {
+  if gh_calls | grep -q -- "$1"; then
+    echo "unexpected gh call matching: $1" >&2
+    return 1
+  fi
+}
