@@ -5,6 +5,29 @@
 # shellcheck disable=SC2016  # GraphQL variables, not shell
 _HAS_PROJECTS_QUERY='query($owner:String!,$name:String!){repository(owner:$owner,name:$name){projectsV2{totalCount}}}'
 
+# shellcheck disable=SC2016  # GraphQL variables, not shell
+_SPONSORSHIPS_QUERY='query($owner:String!,$name:String!){repository(owner:$owner,name:$name){id hasSponsorshipsEnabled}}'
+# shellcheck disable=SC2016
+_SPONSORSHIPS_MUTATION='mutation($id:ID!){updateRepository(input:{repositoryId:$id,hasSponsorshipsEnabled:true}){repository{hasSponsorshipsEnabled}}}'
+
+# sponsorships_state <owner/repo>: echoes "on <id>", "off <id>" or "unknown". The REST
+# repo JSON has no such field, so it goes through graphql. Stubbed in tests.
+sponsorships_state() {
+  local f="$DEFAULTS_CACHE/sponsorships.json"
+  api graphql -f "query=$_SPONSORSHIPS_QUERY" -f "owner=${1%%/*}" -f "name=${1#*/}" </dev/null >"$f"
+  if [ "${API_STATUS:-}" != 200 ]; then echo unknown; return 0; fi
+  jq -r '.data.repository // empty | "\(if .hasSponsorshipsEnabled == true then "on" else "off" end) \(.id)"' "$f" 2>/dev/null |
+    grep . || echo unknown
+}
+
+# sponsorships_enable <repo-node-id>: turns the Sponsor button on. Stubbed in tests.
+sponsorships_enable() {
+  local f="$DEFAULTS_CACHE/sponsorships_set.json"
+  api graphql -f "query=$_SPONSORSHIPS_MUTATION" -f "id=$1" </dev/null >"$f"
+  [ "${API_STATUS:-}" = 200 ] &&
+    jq -e '.data.updateRepository.repository.hasSponsorshipsEnabled == true' "$f" >/dev/null 2>&1
+}
+
 # has_wiki_content <owner/repo>: true when the wiki git repo has a ref. Stubbed in tests.
 has_wiki_content() {
   local out
@@ -67,6 +90,25 @@ _settings_actions() {
   api "repos/$1/actions/permissions" </dev/null | jq -r '"\(.enabled) \(.allowed_actions)"' 2>/dev/null || echo "null null"
 }
 
+# _settings_sponsorships <repo> <repo-json> <check|apply>: Sponsor button (shows the
+# FUNDING.yml links, also the inherited ones of the owner's .github repo). Public repos only.
+_settings_sponsorships() {
+  local st
+  printf '%s' "$2" | jq -e '.private == false' >/dev/null 2>&1 || return 0
+  st="$(sponsorships_state "$1")"
+  case "$st" in
+    on\ *) ;;
+    off\ *)
+      if [ "$3" = check ]; then
+        report "$1" settings "sponsorships: off (want on)"
+      elif ! sponsorships_enable "${st#off }"; then
+        report "$1" settings "sponsorships: update failed"
+      fi
+      ;;
+    *) report "$1" settings "sponsorships: cannot read" ;;
+  esac
+}
+
 settings_check() {
   local repo="$1" json features w p diff
   json="$(repo_json "$repo")"
@@ -91,6 +133,7 @@ settings_check() {
   [ "$en" = true ] || report "$repo" settings "actions enabled: $en (want true)"
   [ "$allowed" = "$(config .actions.allowed_actions)" ] \
     || report "$repo" settings "actions allowed_actions: $allowed (want $(config .actions.allowed_actions))"
+  _settings_sponsorships "$repo" "$json" check
   return 0
 }
 
@@ -133,5 +176,6 @@ settings_apply() {
   want="true $(config .actions.allowed_actions)"
   [ "$act" = "$want" ] || _settings_put "$repo" actions/permissions "repos/$repo/actions/permissions" \
     "$(jq -nc --arg a "$(config .actions.allowed_actions)" '{enabled: true, allowed_actions: $a}')"
+  _settings_sponsorships "$repo" "$json" apply
   return 0
 }

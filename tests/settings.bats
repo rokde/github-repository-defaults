@@ -13,8 +13,11 @@ setup() {
   common_setup
   has_wiki_content() { return 1; }
   has_projects() { return 1; }
+  sponsorships_state() { echo "on R_1"; }
+  sponsorships_enable() { echo "enable $1" >>"$BATS_TEST_TMPDIR/sponsor.log"; }
   compliant rokde/a
 }
+
 
 # repo_body <full> [jq-overrides]: a fully compliant public repo body, then modified.
 repo_body() {
@@ -165,4 +168,45 @@ patch_body() { gh_bodies | sed '/^---$/q' | grep -v '^---$' | jq -cS .; }
   run settings_apply rokde/a
   [ "$status" -eq 0 ]
   [ "$(patch_body)" = '{"allow_merge_commit":false}' ]
+}
+
+@test "sponsorships off on a public repo: reported, enabled on apply" {
+  sponsorships_state() { echo "off R_1"; }
+  run settings_check rokde/a
+  [ "$output" = $'rokde/a\tsettings\tsponsorships: off (want on)' ]
+  run settings_apply rokde/a
+  [ -z "$output" ]
+  [ "$(cat "$BATS_TEST_TMPDIR/sponsor.log")" = "enable R_1" ]
+}
+
+@test "sponsorships: private repo is left alone, failures are reported" {
+  sponsorships_state() { echo "off R_1"; }
+  compliant rokde/a '.private=true'
+  run settings_check rokde/a
+  [[ "$output" != *sponsorships* ]] || false
+  compliant rokde/a; rm -f "$DEFAULTS_CACHE"/repo_*.json
+  sponsorships_enable() { return 1; }
+  run settings_apply rokde/a
+  [ "$output" = $'rokde/a\tsettings\tsponsorships: update failed' ]
+  sponsorships_state() { echo unknown; }
+  run settings_check rokde/a
+  [ "$output" = $'rokde/a\tsettings\tsponsorships: cannot read' ]
+}
+
+@test "sponsorships_state and sponsorships_enable go through graphql" {
+  # shellcheck source=/dev/null
+  . "$REPO_ROOT/lib/settings.sh"
+  local q
+  q="$(gql_name api graphql -f "query=$_SPONSORSHIPS_QUERY" -f owner=rokde -f name=a)"
+  fixture "$q" '{"data":{"repository":{"id":"R_9","hasSponsorshipsEnabled":false}}}'
+  [ "$(sponsorships_state rokde/a)" = "off R_9" ]
+  fixture "$q" '{"data":{"repository":{"id":"R_9","hasSponsorshipsEnabled":true}}}'
+  [ "$(sponsorships_state rokde/a)" = "on R_9" ]
+  fixture "$q" '{"data":{"repository":null},"errors":[{"message":"x"}]}'
+  [ "$(sponsorships_state rokde/a)" = unknown ]
+  q="$(gql_name api graphql -f "query=$_SPONSORSHIPS_MUTATION" -f id=R_9)"
+  fixture "$q" '{"data":{"updateRepository":{"repository":{"hasSponsorshipsEnabled":true}}}}'
+  sponsorships_enable R_9
+  fixture "$q" '{"errors":[{"message":"forbidden"}]}'
+  ! sponsorships_enable R_9
 }

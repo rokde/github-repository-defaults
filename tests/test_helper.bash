@@ -20,6 +20,14 @@ fixture() {
   return 0
 }
 
+# gql_name <args...>: fixture name of a call with these args (e.g. api graphql -f ...).
+gql_name() {
+  local name
+  name="$(printf '%s' "$*" | LC_ALL=C sed 's/[^A-Za-z0-9._-]/_/g; s/__*/_/g')"
+  [ "${#name}" -gt 150 ] && name="${name:0:100}-$(printf '%s' "$name" | cksum | cut -d' ' -f1)"
+  printf '%s' "$name"
+}
+
 # gh_calls: print the call log; gh_bodies: print captured stdin bodies.
 gh_calls() { cat "$FAKE_GH_LOG"; }
 gh_bodies() { cat "$FAKE_GH_LOG.stdin"; }

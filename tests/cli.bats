@@ -15,6 +15,8 @@ setup() {
   . "$REPO_ROOT/lib/ruleset.sh"
   # shellcheck source=/dev/null
   . "$REPO_ROOT/lib/app.sh"
+  # shellcheck source=/dev/null
+  . "$REPO_ROOT/lib/settings.sh"
   CLI="$REPO_ROOT/bin/defaults"
   unset DEFAULTS_CACHE
   # a created and installed App (generated test key), org secret and variable present
@@ -50,6 +52,8 @@ api_fx() {
   fixture "${p}_rulesets_includes_parents_false" '[{"id":7,"name":"protected-main"}]'
   fixture "${p}_rulesets_7" "$(ruleset_desired_json 0)"
   fixture "${p}_branches_main_protection" '{"message":"Branch not protected"}' 404
+  fixture "$(gql_name api graphql -f "query=$_SPONSORSHIPS_QUERY" -f owner=o -f "name=$1")" \
+    '{"data":{"repository":{"id":"R_1","hasSponsorshipsEnabled":true}}}'
 }
 
 # bare_plain <name>: an empty-workflow bare repo o/<name>.
