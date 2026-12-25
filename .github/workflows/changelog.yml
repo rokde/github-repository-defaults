@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - id: app
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ vars.DEFAULTS_APP_ID }}
           private-key: ${{ secrets.app-private-key }}
@@ -41,7 +41,7 @@ jobs:
           } >>"$GITHUB_OUTPUT"
       - name: Create the changelog when missing
         run: "[ -f CHANGELOG.md ] || printf '# Changelog\\n' > CHANGELOG.md"
-      - uses: stefanzweifel/changelog-updater-action@f7c43fed0c8760b25199be6eae5c28fc22830ec6 # v1.13.3
+      - uses: stefanzweifel/changelog-updater-action@c3660f6019ba507bbd3328a01f623b2b3f7f46ba # v1.13.4
         with:
           latest-version: ${{ inputs.tag }}
           release-notes: ${{ steps.notes.outputs.body }}
